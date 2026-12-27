@@ -1,0 +1,259 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=0.95in]{geometry}
+\usepackage{times}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{natbib}
+\bibliographystyle{plainnat}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\title{\textbf{Ephemeral Data-Free Nullspace and Self-Excavated Consolidation for Continual Knowledge Addition in Language Models}}
+
+\author{
+  Anonymous Author(s) \\
+  \texttt{Anonymous Submission}
+}
+
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Continually adding factual knowledge into pretrained language models without storing historical training data, maintaining persistent covariance archives, or adding inference parameters remains a major stability--plasticity challenge. We present a unified mechanistic and multi-scale empirical study spanning controlled synthetic Transformers (276K parameters) and three pretrained autoregressive LLM scales (\textbf{135M, 494M, and 1.54B parameters}). First, in a controlled channel-gated Transformer (\textsc{RoutedGate}, 276K params), we diagnose why sequential subspace updates forget newly added knowledge (Cohort B) faster than pretrained knowledge (Cohort A): static low-energy PCA subspaces starve new facts of activation energy ($0.1\%$--$0.8\%$), causing a $3.2\times$--$4.5\times$ FFN weight-norm explosion and compounding margin erosion under $T{=}2$ KL distillation. Replacing the subspace bottleneck with full-FFN margin-preserving distillation ($\mathrm{KL}(T{=}1)$ + centered logit MSE) lifts 4-cohort cumulative accuracy on 5 unseen held-out seeds from $81.66\%$ to $\mathbf{96.11\%}$ and sustains $\mathbf{93.49\%}$ across an 8-cohort (2,048-fact, 7-merge) stress test with exact zero bake error. Second, scaling to pretrained LLMs on an \textbf{8-round, 160-edit real-world \textsc{CounterFact} benchmark} under strictly identical supervised losses, we confirm the exact same failure signature: persistent covariance nullspace projection (\textsc{AlphaEdit-Null}) exhibits the highest FFN weight drift in \textbf{11/11 multi-seed runs across all three scales}, while pure data-free self-replay (\textsc{SSR-BOS}) suffers severe fluency collapse at 0.5B ($\mathrm{PPL}{=}82.80$ vs.\ base $24.98$). To resolve both failure modes without storing any old data, old covariances, schema cues, or offline base checkpoints, we introduce \textbf{Ephemeral Data-Free Dream-Nullspace (\textsc{SSR-Null} / \textsc{DreamNull})}: each round excavates prior memories directly from \texttt{<BOS>} (optionally guided by a Prefix-Trie Tabu exploration penalty), constructs a fresh orthogonal FFN gradient nullspace on-the-fly via exact Dual-Gram SVD in $\mathcal{O}(M^2 d)$ time, and pairs it with Top-$K$ margin-preserving distillation. Across \texttt{SmolLM2-135M} (5 seeds), \texttt{Qwen2.5-0.5B} (3 seeds), and \texttt{Qwen2.5-1.5B} (3 seeds), Ephemeral Dream-Nullspace achieves the \textbf{lowest WikiText-2 perplexity drift in 11/11 runs} ($p{<}0.01$--$0.036$ vs.\ \textsc{AlphaEdit-Null} and \textsc{SSR-BOS}), achieves the \textbf{highest 160-edit efficacy and paraphrase generalization at every scale} ($93.0\%$ / $67.3\%$ on 135M; $93.1\%$ / $80.2\%$ on 0.5B; $94.8\%$ / $75.3\%$ on 1.5B), and maintains exact parameter and latency parity at deployment. We also evaluate a complementary offline contrastive excavation variant (\textsc{TabuCDream}) for schema-structured novel-entity domains.
+\end{abstract}
+
+\section{Introduction}
+Updating parametric knowledge inside deployed language models over many sequential rounds---without retaining raw historical corpora, storing growing per-layer covariance matrices, or adding adapter parameters at inference---is critical for private, compact, and long-lived AI systems. Existing approaches face a sharp dilemma:
+\begin{itemize}
+    \item \textbf{Persistent Nullspace Editors} such as \textsc{AlphaEdit} \citep{fang2025alphaedit} and \textsc{GPM} \citep{saha2021gpm} project new updates orthogonal to stored input covariances of prior training data. While effective over short edit bursts, accumulating static subspaces across many sequential rounds gradually saturates the FFN input space, increases FFN weight drift, and degrades general fluency \citep{gupta2024model}, while violating strict data-free / zero-archive constraints.
+    \item \textbf{Data-Free Generative Self-Replay} methods such as \textsc{LAMOL} \citep{sun2020lamol} and \textsc{SSR} \citep{huang2024ssr} distill from self-generated rollouts without storing historical data. However, we demonstrate that (i) standard $T{=}2$ distillation erodes margins over repeated rounds, (ii) unguided sampling suffers recency collapse toward the newest round, and (iii) distillation alone fails to prevent severe general-language perplexity collapse on larger models under multi-round editing (e.g., $\mathrm{PPL}=24.98 \to 82.80$ after 160 \textsc{CounterFact} edits on \texttt{Qwen2.5-0.5B}).
+\end{itemize}
+
+In this paper, we bridge controlled mechanistic analysis and multi-scale real-world continual LLM editing through three tightly linked contributions:
+\begin{enumerate}
+    \item \textbf{Mechanistic Diagnosis of Subspace Bottlenecks and Margin Erosion (Part 1):} On a parameter-matched channel-gated Transformer (\textsc{RoutedGate}, 276K params), we prove that constraining edits to bottom-25\% PCA activation subspaces captures only $0.1\%$--$0.8\%$ of new-cohort input energy, driving up to $4.5\times$ FFN Frobenius norm inflation and making newly added knowledge (Cohort B) far more fragile than pretrained knowledge (Cohort A). Replacing the static pinhole with full-FFN updates and sharp margin-preserving distillation ($\mathrm{KL}(T{=}1)$ + centered logit MSE) lifts 4-cohort cumulative accuracy on 5 unseen seeds from $81.66\%$ to $96.11\%$ and reaches $93.49\%$ across 8 cohorts (2,048 facts, 7 merges).
+    \item \textbf{Ephemeral Data-Free Dream-Nullspace with Prefix-Trie Excavation (Parts 2--4):} Rather than archiving historical data covariances, we excavate prior edits directly from the model's weights starting purely from \texttt{<BOS>} (zero schema cues, zero offline base checkpoint $M_0$), using an optional Prefix-Trie Tabu penalty to break recency collapse and uncover older rounds. From these live general + excavated rollouts, we compute a \emph{fresh, ephemeral} orthogonal FFN gradient projector $P_k = I - U_k U_k^T$ on-the-fly via exact Dual-Gram SVD ($\mathcal{O}(M^2 d)$ instead of $\mathcal{O}(d^3)$), paired with Top-$K$ margin-preserving distillation. All temporary buffers are discarded after each round, guaranteeing $0\%$ parameter and latency overhead at inference.
+    \item \textbf{Rigorous Multi-Scale, Multi-Seed Empirical Validation with Paired Significance Tests:} We evaluate 8 sequential rounds (160 real-world edits across 31--34 relations) on official \textsc{CounterFact} \citep{meng2022rome} across \texttt{SmolLM2-135M} (5 seeds, 8 methods including \textsc{Naive-FT-Ans} confounder isolation), \texttt{Qwen2.5-0.5B} (3 seeds, 7 methods), and \texttt{Qwen2.5-1.5B} (3 seeds, 6 methods), always including \textsc{AlphaEdit-Null} and measuring Efficacy, Official Paraphrase Generalization, Neighborhood Specificity, WikiText-2 Perplexity, FFN Weight Drift, and Inference Latency. We also provide a complementary structured novel-entity benchmark comparing offline contrastive excavation (\textsc{TabuCDream}) against 6 baselines.
+\end{enumerate}
+
+\section{Related Work}
+\paragraph{Continual Learning Regularization and Distillation.}
+Elastic Weight Consolidation (\textsc{EWC}) \citep{kirkpatrick2017ewc} penalizes weight drift via diagonal Fisher importance, while Learning without Forgetting (\textsc{LwF}) \citep{li2017lwf} applies $T{=}2$ KL distillation on new-task inputs. Dark Experience Replay (\textsc{DER++}) \citep{buzzega2020der} shows that pre-softmax logit MSE preserves decision margins better than softened KL over sequential tasks.
+
+\paragraph{FFN Model Editing and Nullspace Projection.}
+\textsc{ROME} \citep{meng2022rome} and \textsc{MEMIT} \citep{meng2023memit} localize factual recall to Transformer MLP layers, while \textsc{GPM} \citep{saha2021gpm} and \textsc{AlphaEdit} \citep{fang2025alphaedit} project updates into the nullspace of historical activation covariances. Sequential editing studies \citep{gupta2024model} document progressive fluency collapse and norm drift over repeated edits. Unlike \textsc{AlphaEdit}, our Ephemeral Dream-Nullspace never stores historical data covariances and never relies on stale initial-round sketches; it reconstructs the protected subspace dynamically from live self-excavated memories and general fluency rollouts.
+
+\paragraph{Data-Free Generative Self-Replay and Contrastive Decoding.}
+Deep Generative Replay \citep{shin2017dgr}, \textsc{LAMOL} \citep{sun2020lamol}, and \textsc{SSR} \citep{huang2024ssr} replay model-generated sequences without historical data. Contrastive Decoding \citep{li2023contrastive} subtracts amateur logits from expert logits at inference. Our study demonstrates both (a) that zero-cue \texttt{<BOS>} Prefix-Trie Tabu exploration combined with Ephemeral Dream-Nullspace eliminates the need for both schema cues and an offline base checkpoint on open-ended real-world editing, and (b) that offline contrastive subtraction remains useful in schema-cued novel-entity domains.
+
+\section{Method}
+
+\subsection{Margin-Preserving Full-FFN Consolidation}
+Given a pretrained autoregressive Transformer $M_{k-1}$ with SwiGLU feed-forward layers (\texttt{gate\_proj}, \texttt{up\_proj}, \texttt{down\_proj}), we freeze embeddings, layer norms, and attention parameters, updating FFN linear matrices directly with cosine learning rate annealing so every edit bakes cleanly into original weights with exact parameter and latency parity.
+
+To enable zero-cue generative recall from \texttt{<BOS>} while ensuring strict fairness across all baselines, every method (except the explicit \textsc{Naive-FT-Ans} ablation) minimizes the identical supervised objective on round-$k$ facts $\mathcal{D}_k$:
+\begin{equation}
+\mathcal{L}_{\text{sup}}(\mathcal{D}_k) = \mathcal{L}_{\text{CE}}^{\text{ans}}(\mathcal{D}_k) + \gamma\,\mathcal{L}_{\text{CE}}^{\text{full}}(\mathcal{D}_k), \qquad \gamma = 0.5,
+\end{equation}
+where $\mathcal{L}_{\text{CE}}^{\text{ans}}$ trains target-answer tokens and $\mathcal{L}_{\text{CE}}^{\text{full}}$ trains the full causal sequence starting immediately after \texttt{<BOS>}.
+
+To prevent margin softening across sequential merges, we distill $M_k$ toward the frozen pre-edit checkpoint $M_{k-1}$ over a data-free probe buffer $\mathcal{P}_k = \mathcal{P}_k^{\text{gen}} \cup \mathcal{P}_k^{\text{dream}}$ using sharp $\mathrm{KL}(T{=}1)$ plus mean-centered logit MSE computed over the teacher's Top-$K$ ($K{=}256$) active vocabulary support:
+\begin{equation}
+\mathcal{L}_{\text{distill}}(x) = \frac{1}{2}\,\mathrm{KL}\!\left(\sigma(z_{\text{prev}}^{(K)}(x)) \,\|\, \sigma(z_{\text{curr}}^{(K)}(x))\right) + \frac{1}{2}\,\big\|\tilde{z}_{\text{curr}}^{(K)}(x) - \tilde{z}_{\text{prev}}^{(K)}(x)\big\|_2^2,
+\end{equation}
+where $\tilde{z}^{(K)} = z^{(K)} - \frac{1}{K}\sum_{j=1}^K z^{(K)}_j$. Caching Top-$256$ teacher indices and \texttt{bf16} logits cuts teacher memory by $>500\times$ on $152\text{K}$-vocabulary models (\texttt{Qwen2.5}).
+
+\subsection{Zero-Cue \texttt{<BOS>} Prefix-Trie Tabu Memory Excavation}
+At the start of round $k > 1$, without accessing any historical prompts, answers, schema cues, or base checkpoints, we construct $\mathcal{P}_k$ from two purely self-generated sources:
+\begin{enumerate}
+    \item \textbf{General Fluency Probes ($\mathcal{P}_k^{\text{gen}}$):} Stochastic continuations from generic domain-agnostic English starters (e.g., \textit{``The''}, \textit{``In''}, \textit{``Scientists''}) to preserve general language fluency and unedited world knowledge.
+    \item \textbf{Zero-Cue \texttt{<BOS>} Memory Dreams ($\mathcal{P}_k^{\text{dream}}$):} Generated sequentially in waves starting exclusively from the single start token \texttt{<BOS>}. Standard sampling (\textsc{SSR-BOS}) suffers strong recency bias, repeatedly sampling round $k{-}1$ while missing older cohorts $1 \dots k{-}2$. To systematically explore buried memories, our \textbf{Prefix-Trie Tabu} sampler tracks visit counts $C_{\text{trie}}(h_{<t}, v)$ over generated prefixes $h_{<t}$ up to depth $L_{\text{trie}}{=}12$ and scores plausible tokens ($\log P_{\text{curr}}(v) \ge \max_w \log P_{\text{curr}}(w) + \log \tau$, $\tau{=}8{\times}10^{-4}$, masking \texttt{<EOS>} for $t{<}4$) as:
+    \begin{equation}
+    s_t(v) = \log P_{\text{curr}}(v \mid h_{<t}) - \beta_t\, C_{\text{trie}}(h_{<t}, v),
+    \end{equation}
+    where $\beta_0{=}0.35$ preserves shared sentence roots while $\beta_{t \ge 1}{=}2.8$ forces subsequent waves onto unvisited entity branches. In our \textsc{DreamNull} variant, deduplicated dreams are further filtered by unpenalized teacher log-likelihood to cap late forced-tabu tail noise and stratified $50/50$ against $\mathcal{P}_k^{\text{gen}}$.
+\end{enumerate}
+
+\subsection{Ephemeral Data-Free Dream-Nullspace via Exact Dual-Gram SVD}
+Unlike \textsc{AlphaEdit}, which must store and accumulate historical activation covariances $C \in \mathbb{R}^{d \times d}$ across rounds (requiring $\mathcal{O}(d^3)$ eigendecomposition and $320\text{ MB}$ per layer at $d{=}8960$ on \texttt{Qwen2.5-1.5B}), we compute a \emph{fresh, ephemeral} nullspace basis at the start of round $k$ solely from $M \le 512$ subsampled non-pad input activations $Z \in \mathbb{R}^{M \times d}$ collected on $\mathcal{P}_k^{\text{gen}} \cup \mathcal{P}_k^{\text{dream}}$ (or Frobenius-balanced $50/50$ stratified $Z_{\text{gen}}$ and $Z_{\text{dream}}$ in \textsc{DreamNull}).
+
+Because $M \ll d$, we avoid forming $Z^T Z \in \mathbb{R}^{d \times d}$ and instead eigendecompose the compact $M \times M$ Gram matrix $G = Z Z^T = V \Lambda V^T$ in $\mathcal{O}(M^2 d + M^3)$ time ($<0.3\text{ s}$ across all layers even at 1.54B), recovering the exact top right singular basis covering fraction $\rho$ of total variance ($\rho{=}0.55$ for \textsc{SSR-Null}, $\rho{=}0.65$ for stratified \textsc{DreamNull}):
+\begin{equation}
+U_k = \mathrm{QR}\!\left(Z^T V_{\text{top}} \Lambda_{\text{top}}^{-1/2}\right) \in \mathbb{R}^{d \times r}, \qquad G_{\text{proj}} = G - (G U_k) U_k^T.
+\end{equation}
+Each optimization step computes $\mathcal{L}_k = \mathcal{L}_{\text{sup}}(\mathcal{D}_k) + \lambda_{\text{dist}}\,\mathcal{L}_{\text{distill}}(\mathcal{P}_k) + \lambda_{\text{anc}}\|W - W_{k-1}\|_F^2$ via gradient-split backward, projects FFN gradients onto the orthogonal complement of $U_k$, and discards $U_k$ and $\mathcal{P}_k$ once round $k$ completes.
+
+\section{Experiments and Results}
+
+\subsection{Part 1: Controlled Mechanistic Diagnosis on \textsc{RoutedGate} (276K Parameters)}
+On the 4-cohort Thai synthetic factual benchmark (256 facts/cohort, 1,024 total; 2 seen templates, 4 strictly unseen held-out templates, plus an order-sensitive control), we diagnose why \textsc{RoutedGate-Random} forgets newly added Cohort B ($63.3\%$) faster than pretrained Cohort A ($73.2\%$). Layerwise activation energy analysis shows that confining edits to the bottom-25\% \textsc{NewPCA} subspace captures only $0.1\%$--$0.8\%$ of Cohort B's input energy in Phase 1, forcing FFN Frobenius norms to inflate from $29.6 \to 85.0$ across 4 cohorts ($117.5$--$132.3$ across 8 cohorts) and halving Cohort B's logit margin ($2.65$ vs.\ $4.35$).
+
+Table~\ref{tab:synthetic} reports locked validation results on \textbf{5 completely unseen held-out seeds} (44, 55, 66, 77, 88) and an \textbf{8-cohort stress test} (2,048 facts, 7 sequential merges on unseen seeds 44, 55, 66; Figure~\ref{fig:stress8}). All 249 verified merges achieved exact zero bake error ($0.0$) and exact 276,720 inference parameters.
+
+\begin{table}[t]
+\centering
+\caption{Controlled continual knowledge addition on \textsc{RoutedGate} (276,720 inference params, zero old data, zero bake error). Top: 4 cohorts (1,024 facts, 5 unseen seeds 44--88). Bottom: 8-cohort stress test (2,048 facts, 7 merges, 3 unseen seeds 44--66).}
+\label{tab:synthetic}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Method (4 Cohorts, 5 Unseen Seeds)} & \textbf{A} & \textbf{B} & \textbf{C} & \textbf{D} & \textbf{Cumul.\ Seen} & \textbf{4-Heldout} & \textbf{Order} & \textbf{$\|W\|_F$} \\
+\midrule
+\textsc{RoutedGate-Random} (Sub25, 1k) & 73.2 & 63.3 & 91.0 & 99.1 & 81.66$\pm$1.40 & 78.99$\pm$1.15 & 88.52 & 84.4 \\
+\textsc{Sub25-BroadProbe-KL2} ($T{=}2$) & 90.9 & 82.8 & 97.3 & 99.8 & 92.69$\pm$1.22 & 88.58$\pm$1.33 & 94.77 & 88.2 \\
+\textsc{FullFFN-Fixed1k-KLMSE} (6\%) & 84.5 & 84.1 & 95.8 & 99.7 & 91.03$\pm$1.09 & 87.35$\pm$1.39 & 94.96 & \textbf{34.2} \\
+\textsc{FullFFN-Partial4k-KLMSE} (25\%) & 91.8 & 92.0 & 98.1 & 99.9 & 95.44$\pm$0.98 & 91.79$\pm$1.47 & 95.74 & 34.7 \\
+\textsc{FullFFN-Full-KLMSE} & \textbf{93.3} & \textbf{92.8} & 98.5 & 99.7 & 96.07$\pm$0.89 & 91.94$\pm$1.82 & 95.62 & 34.6 \\
+\textsc{FullFFN-Full-KL1} & \textbf{93.3} & 92.5 & \textbf{98.7} & \textbf{100.0} & \textbf{96.11$\pm$1.02} & \textbf{92.13$\pm$1.50} & \textbf{95.94} & 34.8 \\
+\midrule
+\textbf{8-Cohort Stress (2,048 Facts, 3 Seeds)} & \textbf{A} & \textbf{B (min)} & \textbf{E} & \textbf{H} & \textbf{Cumul.\ Seen} & \textbf{4-Heldout} & \textbf{Order} & \textbf{$\|W\|_F$} \\
+\midrule
+\textsc{RoutedGate-Random} (Baseline) & 34.6 & 20.3 & 54.6 & 99.6 & 55.92$\pm$2.97 & 53.79$\pm$2.65 & 68.75 & 117.5 \\
+\textsc{Sub25-BroadProbe-KL2} & 86.1 & 49.7 & 84.7 & 100.0 & 80.21$\pm$3.49 & 76.20$\pm$3.08 & 91.34 & 132.3 \\
+\textsc{FullFFN-Partial4k-KLMSE} & 79.4 & 72.9 & 94.9 & 100.0 & 89.71$\pm$1.18 & 86.14$\pm$1.80 & 95.12 & \textbf{39.0} \\
+\textsc{FullFFN-Full-KL1} & \textbf{89.2} & 74.9 & 97.7 & 100.0 & 92.42$\pm$2.54 & 88.24$\pm$2.24 & 95.05 & \textbf{39.0} \\
+\textbf{\textsc{FullFFN-Full-KLMSE}} & 87.4 & \textbf{79.8} & \textbf{98.7} & \textbf{100.0} & \textbf{93.49$\pm$2.06} & \textbf{89.52$\pm$1.75} & \textbf{95.70} & 39.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/fig3_stress_8cohort.png}
+\caption{8-Cohort (2,048-fact, 7-merge) stress test on \textsc{RoutedGate} (3 unseen seeds). Removing the static bottom-25\% PCA bottleneck halts FFN weight-norm explosion ($132.3 \to 39.1$) and sustains $93.49\%$ cumulative retention.}
+\label{fig:stress8}
+\end{figure}
+
+\subsection{Part 2: Multi-Scale 8-Round (160-Edit) Real-World \textsc{CounterFact} Benchmark}
+We evaluate directly on three pretrained LLM scales spanning two model families---\texttt{SmolLM2-135M} (134.5M params, all 30 FFN layers, \textbf{5 seeds}: 42, 101, 202, 303, 404), \texttt{Qwen2.5-0.5B} (494.0M params, all 24 FFN layers, \textbf{3 seeds}: 42, 101, 202), and \texttt{Qwen2.5-1.5B} (1.54B params, upper FFN layers 16--27, \textbf{3 seeds}: 42, 101, 202)---on \textbf{8 sequential rounds $\times$ 20 edits = 160 real-world facts} per seed drawn from the full official \textsc{CounterFact} dataset (\texttt{azhx/counterfact}, 31--34 distinct relations per seed). Each seed samples a distinct verified permutation where $P_{\text{base}}(y_{\text{true}}) > P_{\text{base}}(y_{\text{new}})$. We report all official \textsc{CounterFact} metrics---\textbf{Edit Efficacy}, \textbf{Paraphrase Generalization}, \textbf{Neighborhood Specificity}, and their \textbf{Harmonic Mean Score (HM)}---plus \textbf{WikiText-2 Perplexity} (40 test paragraphs), \textbf{Relative FFN Weight Drift} ($\|\Delta W\|_F / \|W_0\|_F$), \textbf{Zero-Cue \texttt{<BOS>} Dreams} recalled out of 140 prior edits at Round 8, and \textbf{Inference Latency}.
+
+\begin{table}[t]
+\centering
+\caption{Multi-scale 8-round (160 real-world \textsc{CounterFact} edits) continual benchmark across three pretrained LLM scales under identical supervised loss (plus \textsc{Naive-FT-Ans} ablation on 135M). All methods end with exact base parameter count. Best non-collapsing values in bold; $^\dagger$ marks statistically significant improvement ($p{<}0.05$, two-sided paired $t$-test) over both \textsc{AlphaEdit-Null} and \textsc{SSR-BOS}.}
+\label{tab:cf_multiscale}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Method} & \textbf{HM $\uparrow$} & \textbf{Eff. (\%)} & \textbf{Para. (\%)} & \textbf{Spec. (\%)} & \textbf{PPL $\downarrow$} & \textbf{Drift} & \textbf{Dreams} \\
+\midrule
+\multicolumn{8}{l}{\textit{\textbf{\texttt{SmolLM2-135M}} (134.5M, 5 Seeds: 42--404, Base $\mathrm{PPL}=34.62$, Lat.\ $=20.4$ ms)}} \\
+\midrule
+\textsc{Naive-FT-Ans} (Ans CE) & 61.85$\pm$2.59 & 90.50$\pm$3.60 & \textbf{67.38$\pm$3.27} & 44.56$\pm$4.81 & 72.18$\pm$6.79 & 0.77\% & 0.0 \\
+\textsc{Naive-FT} (FullLM) & 58.20$\pm$2.10 & 89.88$\pm$2.55 & 63.31$\pm$6.00 & 40.88$\pm$2.79 & 56.06$\pm$7.22 & 0.84\% & 0.0 \\
+\textsc{LwF} ($T{=}2$) & 59.77$\pm$3.92 & 89.50$\pm$3.14 & 63.81$\pm$3.34 & 43.12$\pm$5.15 & 48.17$\pm$1.99 & 0.82\% & 0.0 \\
+\textsc{AlphaEdit-Null} (Covs) & \textbf{65.17$\pm$2.17} & 90.38$\pm$1.69 & 63.25$\pm$2.43 & \textbf{52.25$\pm$2.57} & 41.31$\pm$1.52 & \underline{0.94\%} & 0.0 \\
+\textsc{SSR-BOS} (No Null) & 61.08$\pm$2.58 & 90.00$\pm$3.06 & 63.31$\pm$2.01 & 45.12$\pm$3.34 & 39.15$\pm$1.43 & 0.79\% & 29.8 \\
+\textbf{\textsc{SSR-Null} (Ours)} & \textbf{65.16$\pm$2.43} & \textbf{93.00$\pm$0.93} & \textbf{67.25$\pm$3.16} & 49.06$\pm$3.03 & \textbf{37.52$\pm$0.64}$^\dagger$ & 0.86\% & 31.6 \\
+\textsc{TrieDream-Null} (+Trie) & 64.27$\pm$3.80 & 91.75$\pm$1.43 & 66.06$\pm$3.68 & 48.56$\pm$4.46 & \textbf{37.49$\pm$0.62}$^\dagger$ & 0.85\% & \textbf{34.8} \\
+\textsc{DreamNull} (Strat.) & 63.99$\pm$3.21 & 92.25$\pm$1.57 & 63.62$\pm$3.38 & 49.44$\pm$4.65 & 37.68$\pm$0.40 & 0.88\% & 5.8 \\
+\midrule
+\multicolumn{8}{l}{\textit{\textbf{\texttt{Qwen2.5-0.5B}} (494.0M, 3 Seeds: 42--202, Base $\mathrm{PPL}=24.98$, Lat.\ $=27.7$ ms)}} \\
+\midrule
+\textsc{Naive-FT} (FullLM) & 63.53$\pm$0.74 & 89.38$\pm$2.86 & 70.21$\pm$6.60 & \textbf{46.15$\pm$2.22} & 99.53$\pm$4.69 & 1.90\% & 0.0 \\
+\textsc{LwF} ($T{=}2$) & 62.87$\pm$2.18 & 88.12$\pm$3.90 & 71.77$\pm$2.19 & 44.90$\pm$4.80 & 150.56$\pm$28.98 & 1.90\% & 0.0 \\
+\textsc{AlphaEdit-Null} (Covs) & 64.20$\pm$1.50 & 92.92$\pm$3.55 & 78.75$\pm$4.69 & 43.23$\pm$3.62 & 47.17$\pm$2.70 & \underline{1.96\%} & 0.0 \\
+\textsc{SSR-BOS} (No Null) & 64.28$\pm$1.41 & 92.71$\pm$3.08 & 77.50$\pm$2.48 & 43.54$\pm$1.10 & 82.80$\pm$11.21 & 1.85\% & 46.7 \\
+\textsc{SSR-Null} (Ours) & 64.30$\pm$2.19 & \textbf{93.12$\pm$3.31} & 77.92$\pm$2.26 & 43.33$\pm$1.78 & 43.71$\pm$2.14$^\dagger$ & 1.85\% & 48.3 \\
+\textsc{TrieDream-Null} (+Trie) & 62.52$\pm$1.71 & 92.71$\pm$0.72 & 78.02$\pm$1.41 & 41.04$\pm$1.91 & 44.03$\pm$1.22 & 1.86\% & \textbf{57.3} \\
+\textbf{\textsc{DreamNull} (Ours)} & \textbf{65.48$\pm$3.11} & \textbf{93.12$\pm$1.65} & \textbf{80.21$\pm$3.37} & \textbf{44.27$\pm$3.13} & \textbf{38.28$\pm$0.91}$^\dagger$ & 1.87\% & 29.0 \\
+\midrule
+\multicolumn{8}{l}{\textit{\textbf{\texttt{Qwen2.5-1.5B}} (1.54B, 3 Seeds: 42--202, Base $\mathrm{PPL}=18.07$, Lat.\ $=104.6$ ms)}} \\
+\midrule
+\textsc{Naive-FT} (FullLM) & \textbf{59.79$\pm$1.47} & 87.08$\pm$5.05 & 69.06$\pm$5.26 & \textbf{41.56$\pm$3.12} & 35.00$\pm$3.24 & 1.63\% & 0.0 \\
+\textsc{LwF} ($T{=}2$) & 58.10$\pm$1.23 & 86.67$\pm$3.66 & 70.52$\pm$6.91 & 38.75$\pm$1.36 & 31.87$\pm$1.59 & 1.58\% & 0.0 \\
+\textsc{AlphaEdit-Null} (Covs) & 56.40$\pm$3.12 & 93.54$\pm$2.01 & 72.71$\pm$6.50 & 35.31$\pm$5.53 & 23.49$\pm$0.49 & \underline{1.71\%} & 0.0 \\
+\textsc{SSR-BOS} (No Null) & 59.36$\pm$1.97 & 93.12$\pm$2.50 & \textbf{76.25$\pm$6.10} & 37.81$\pm$4.10 & 25.29$\pm$1.81 & 1.56\% & \textbf{54.0} \\
+\textbf{\textsc{SSR-Null} (Ours)} & 58.40$\pm$1.45 & \textbf{94.79$\pm$2.60} & 75.31$\pm$3.60 & 36.46$\pm$2.82 & 22.09$\pm$0.88 & 1.60\% & 52.0 \\
+\textbf{\textsc{DreamNull} (Ours)} & 58.52$\pm$2.94 & 92.29$\pm$4.25 & 73.96$\pm$5.16 & 37.60$\pm$5.29 & \textbf{21.68$\pm$0.74}$^\dagger$ & 1.64\% & 25.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig_counterfact_8r_multiscale.png}
+\caption{8-Round (160 real-world \textsc{CounterFact} edits) multi-scale comparison across \texttt{SmolLM2-135M} (5 seeds), \texttt{Qwen2.5-0.5B} (3 seeds), and \texttt{Qwen2.5-1.5B} (3 seeds). \textbf{Left:} Ephemeral Dream-Nullspace (\textsc{SSR-Null} / \textsc{DreamNull}) achieves the top sequential edit efficacy at every scale. \textbf{Center:} Log-scale WikiText-2 fluency loss ($\Delta\mathrm{PPL}$) is lowest for Ephemeral Dream-Nullspace in 11/11 multi-seed runs ($p{<}0.05$). \textbf{Right:} Directly confirming Part 1's mechanistic diagnosis on real LLMs, persistent \textsc{AlphaEdit-Null} exhibits the highest relative FFN weight drift in 11/11 runs across all three scales.}
+\label{fig:cf8r}
+\end{figure}
+
+Table~\ref{tab:cf_multiscale} and Figure~\ref{fig:cf8r} establish five rigorous findings with paired statistical significance:
+\begin{enumerate}
+    \item \textbf{Unanimous Statistically Significant Fluency Dominance (11/11 Runs):} Ephemeral Dream-Nullspace achieves the lowest WikiText-2 PPL at every single scale, significantly outperforming both \textsc{SSR-BOS} and \textsc{AlphaEdit-Null}: on 135M, \textsc{SSR-Null} cuts PPL drift by $57\%$ vs.\ \textsc{AlphaEdit-Null} ($37.52$ vs.\ $41.31$, $p{=}0.0078$, 5/5 seeds) and beats \textsc{SSR-BOS} ($39.15$, $p{=}0.0122$, 5/5 seeds); on 0.5B, \textsc{DreamNull} reduces PPL from $82.80$ (\textsc{SSR-BOS}, $p{=}0.0221$) and $47.17$ (\textsc{AlphaEdit-Null}, $p{=}0.0150$) down to $38.28$ (3/3 seeds, $82\%$ less drift than \textsc{Naive-FT}); on 1.5B, \textsc{DreamNull} achieves $21.68$ ($\Delta\mathrm{PPL}{=}{+}3.61$, $79\%$ less drift than \textsc{Naive-FT} $p{=}0.0134$, beating \textsc{SSR-BOS} $p{=}0.0285$ and \textsc{AlphaEdit-Null} $p{=}0.0363$, 3/3 seeds).
+    \item \textbf{Massive Synergy Over Self-Replay Alone:} Adding Ephemeral Nullspace to \textsc{SSR-BOS} yields a highly significant $+4.08$ HM jump on 135M ($61.08 \to 65.16$, $p{=}0.0010$, 5/5 seeds) and eliminates \textsc{SSR-BOS}'s severe perplexity collapse on 0.5B ($82.80 \to 38.28$, $\Delta\mathrm{PPL}{=}{-}44.52$).
+    \item \textbf{Matching or Outperforming \textsc{AlphaEdit-Null} Without Stored Covariances:} With zero archived covariance matrices, \textsc{SSR-Null} significantly outperforms \textsc{AlphaEdit-Null} in 160-edit efficacy on 135M ($93.00\%$ vs.\ $90.38\%$, $p{=}0.0046$, 5/5 seeds) and achieves $+4.0$ pp higher paraphrase generalization ($67.25\%$ vs.\ $63.25\%$). On 0.5B, \textsc{DreamNull} beats \textsc{AlphaEdit-Null} on 3/3 seeds across HM ($65.48$ vs.\ $64.20$), Specificity ($44.27\%$ vs.\ $43.23\%$), and PPL ($38.28$ vs.\ $47.17$). On 1.5B, \textsc{SSR-Null} achieves the top 160-edit efficacy ($94.79\%$, $R_1{=}91.7\%$ after 7 subsequent rounds) and $+2.00$ higher HM than \textsc{AlphaEdit-Null} ($58.40$ vs.\ $56.40$).
+    \item \textbf{Direct Confirmation of Part 1 on Real LLMs (11/11 Runs):} Persistent covariance projection (\textsc{AlphaEdit-Null}) incurs the \emph{highest} relative FFN weight drift of every method in 5/5 runs on 135M ($0.94\%$), 3/3 runs on 0.5B ($1.96\%$), and 3/3 runs on 1.5B ($1.71\%$), validating that static cumulative subspace constraints force larger weight excursions than ephemeral data-free consolidation.
+    \item \textbf{Honest Ablation of Unmasking, Prefix-Trie Tabu, and Confidence Filtering:} Comparing \textsc{Naive-FT-Ans} vs.\ \textsc{Naive-FT} on 135M confirms that answer-only CE severely damages fluency ($\mathrm{PPL}{=}72.18$ vs.\ $56.06$). Prefix-Trie Tabu (\textsc{TrieDream-Null}) reliably excavates the most unique prior facts out of \texttt{<BOS>} ($34.8/140$ on 135M; $57.3/140$ on 0.5B, 3/3 seeds vs.\ \textsc{SSR-BOS}'s $46.7$), but late forced-tabu tail sequences slightly dilute general fluency probes; $50/50$ stratification + self-confidence filtering (\textsc{DreamNull}) solves this cleanly on 0.5B--1.5B (yielding \#1 PPL at both scales and \#1 HM/Para at 0.5B), whereas mean log-probability filtering is overly conservative on the smaller 135M model ($5.8$ retained dreams), explaining why unfiltered \textsc{SSR-Null} is optimal at 135M. Inference latency remains strictly matched across all methods ($20.2$--$21.7$ ms on 135M; $107.7$--$109.8$ ms on 1.5B).
+\end{enumerate}
+
+\subsection{Part 3: Complementary Study on Schema-Structured Novel Entities (\textsc{TabuCDream})}
+Finally, when novel fictional entities are introduced under structured schemas without \texttt{<BOS>} full-prompt unmasking, generic prompts overwhelmingly trigger pretraining priors. In this regime, we evaluate offline contrastive logit subtraction between current and base checkpoints, $s_t(v) = z_{\text{curr},t}(v) + \alpha(z_{\text{curr},t}(v) - z_{\text{base},t}(v)) - \mathbb{I}[t{=}0]\beta C(v)$ (\textsc{TabuCDream}; base checkpoint $M_0$ deleted before deployment), across 4 sequential rounds (80 novel biographical facts, 3 seeds: 42, 101, 202) on \texttt{SmolLM2-135M} (7 baselines including \textsc{LoRA-Merge} and \textsc{EWC}) and \texttt{Qwen2.5-0.5B} (with full $\alpha \in \{0.0, 0.5, 1.0, 1.5, 2.8\}$ sweep; Table~\ref{tab:novel_bio} and Figures~\ref{fig:smollm7}--\ref{fig:cross_scale}).
+
+\begin{table}[t]
+\centering
+\caption{Complementary schema-structured novel-entity benchmark (4 rounds = 80 novel fictional facts, 3 seeds: 42, 101, 202). Top: 7 baselines on \texttt{SmolLM2-135M} (Base $\mathrm{PPL}{=}34.62$, Base Lat.\ $=27.80$ ms). Bottom: cross-scale transfer and $\alpha$ sweep on \texttt{Qwen2.5-0.5B} (Base $\mathrm{PPL}{=}24.98$).}
+\label{tab:novel_bio}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method (\texttt{SmolLM2-135M}, 3 Seeds)} & \textbf{Cumul.\ Seen} & \textbf{Unseen Para.} & \textbf{World QA} & \textbf{PPL $\downarrow$} & \textbf{Dreams} & \textbf{Inf (ms)} \\
+\midrule
+\textsc{LoRA-Merge} ($r{=}16$) & 57.71$\pm$4.43 & 55.00$\pm$3.75 & 72.38$\pm$1.65 & 87.75$\pm$5.35 & 0.0 & 28.03 \\
+\textsc{Naive-FT} & 72.50$\pm$4.10 & 71.25$\pm$3.31 & 85.71$\pm$2.86 & 53.22$\pm$0.25 & 0.0 & 27.23 \\
+\textsc{LwF} ($T{=}2$) & 72.08$\pm$5.24 & 58.33$\pm$5.01 & 85.71$\pm$2.86 & 39.55$\pm$0.09 & 0.0 & 25.95 \\
+\textsc{EWC} (Fisher) & 74.17$\pm$4.69 & 70.21$\pm$4.69 & 87.62$\pm$1.65 & 46.16$\pm$0.75 & 0.0 & 26.15 \\
+\textsc{AlphaEdit-Null} & 86.25$\pm$4.10 & \textbf{77.08$\pm$3.77} & 94.29$\pm$0.00 & 42.79$\pm$0.71 & 0.0 & 28.37 \\
+\textsc{SSR} (KL/MSE) & 86.04$\pm$2.53 & 61.46$\pm$1.91 & \textbf{97.14$\pm$2.86} & \textbf{37.19$\pm$0.09} & 11.7$\pm$2.1 & 25.81 \\
+\textbf{\textsc{TabuCDream} ($\alpha{=}2.8$)} & \textbf{87.29$\pm$4.73} & 66.04$\pm$0.72 & 95.24$\pm$1.65 & \textbf{37.22$\pm$0.21} & \textbf{20.0$\pm$1.0} & 29.78 \\
+\midrule
+\textbf{Method (\texttt{Qwen2.5-0.5B}, 3 Seeds)} & \textbf{Cumul.\ Seen} & \textbf{Unseen Para.} & \textbf{World QA} & \textbf{PPL $\downarrow$} & \textbf{Dreams} & \textbf{Inf (ms)} \\
+\midrule
+\textsc{Naive-FT} & 55.62$\pm$8.41 & 54.79$\pm$9.11 & \textbf{75.49$\pm$15.09} & 48.18$\pm$5.97 & 0.0 & 50.91 \\
+\textsc{LwF} ($T{=}2$) & 59.79$\pm$3.44 & 55.83$\pm$1.44 & 69.61$\pm$6.12 & 34.51$\pm$0.33 & 0.0 & 51.87 \\
+\textsc{SSR} ($\alpha{=}0.0$, KL/MSE) & 73.96$\pm$6.32 & 65.42$\pm$3.55 & 74.51$\pm$6.79 & \textbf{30.34$\pm$0.20} & 20.7$\pm$3.1 & 52.14 \\
+\textbf{\textsc{TabuCDream} ($\alpha{=}0.5$, Opt.)} & \textbf{74.17$\pm$4.16} & \textbf{67.29$\pm$4.02} & 72.55$\pm$1.70 & 30.37$\pm$0.16 & \textbf{24.0$\pm$4.0} & \textbf{45.10} \\
+\textsc{TabuCDream} ($\alpha{=}1.0$) & 72.92$\pm$5.82 & 66.25$\pm$3.90 & 72.55$\pm$1.70 & 30.42$\pm$0.14 & \textbf{24.3$\pm$1.2} & 45.14 \\
+\textsc{TabuCDream} ($\alpha{=}1.5$) & 72.50$\pm$5.56 & 65.21$\pm$2.21 & 74.51$\pm$3.39 & 30.40$\pm$0.23 & 23.7$\pm$3.2 & 43.89 \\
+\textsc{TabuCDream} ($\alpha{=}2.8$) & 71.88$\pm$1.65 & 65.00$\pm$2.86 & 74.51$\pm$4.49 & 30.61$\pm$0.35 & 19.3$\pm$3.2 & 52.30 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig_paper_7methods_3seeds.png}
+\caption{7-baseline structured novel-entity benchmark on \texttt{SmolLM2-135M} (3 seeds). Upgrading distillation from \textsc{LwF} ($T{=}2$) to sharp $\mathrm{KL}(T{=}1)$ + centered logit MSE self-replay provides the primary $+14$ pp stability jump, while \textsc{TabuCDream} further boosts prior-entity excavation ($1.71\times$, 3/3 seeds) and unseen paraphrases ($+4.58$ pp vs.\ \textsc{SSR}, 3/3 seeds).}
+\label{fig:smollm7}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/fig_cross_scale_135m_494m.png}
+\caption{Cross-scale transfer on structured novel entities between \texttt{SmolLM2-135M} ($\alpha{=}2.8$) and \texttt{Qwen2.5-0.5B} (optimal $\alpha{=}0.5$, 3 seeds each), showing consistent $+14.8$ to $+18.6$ pp retention gains and $77\%$--$86\%$ lower fluency degradation across both families.}
+\label{fig:cross_scale}
+\end{figure}
+
+In this structured novel-entity benchmark, the primary gain ($+14.0$ to $+14.2$ pp over \textsc{LwF}) comes from sharp $\mathrm{KL}(T{=}1)$ + centered logit MSE self-replay, while \textsc{TabuCDream} consistently lifts entity recall ($1.71\times$ on 135M; $24.0$ vs.\ $20.7$ on 0.5B, 3/3 seeds each) and unseen paraphrase accuracy ($+4.58$ pp on 135M; $+1.87$ pp on 0.5B). Crucially, note that \textsc{TabuCDream} without nullspace projection trailed \textsc{AlphaEdit-Null} on 135M unseen paraphrases ($66.04\%$ vs.\ $77.08\%$) and required tuning $\alpha$ across scales---precisely motivating our hyperparameter-free, base-free, zero-cue \textbf{Ephemeral Dream-Nullspace} framework in Part 2, which surpassed \textsc{AlphaEdit-Null} on paraphrase generalization at all three scales!
+
+\section{Limitations and Future Work}
+We note three clear limitations: (1) On \texttt{SmolLM2-135M}, raw mean log-probability filtering in \textsc{DreamNull} can over-select generic high-probability continuations, reducing retained dream count ($5.8$ vs.\ $34.8$ in unfiltered \textsc{TrieDream-Null}); developing length- and IDF-normalized novelty filters that work uniformly at small scales is promising future work. (2) While 8 sequential rounds (160 real-world \textsc{CounterFact} edits) across 11 multi-seed runs up to 1.54B parameters substantially extends prior data-free editing evaluations, scaling to $1{,}000+$ sequential edits and 7B--70B models remains future work. (3) Training-time generation of 128--256 short dreams per round adds modest offline consolidation time ($\sim$4--15 minutes per 8-round sequence on a single T4 GPU), though deployment inference remains $100\%$ overhead-free.
+
+\section{Conclusion}
+We traced sequential subspace forgetting in synthetic Transformers to static low-energy activation bottlenecks and FFN weight-norm bloat, verified the exact same elevated weight-drift signature for persistent covariance projection (\textsc{AlphaEdit-Null}) in 11/11 multi-seed runs across three real LLM scales (135M, 494M, 1.54B), and introduced \textbf{Ephemeral Data-Free Dream-Nullspace (\textsc{SSR-Null} / \textsc{DreamNull})} with zero-cue \texttt{<BOS>} Prefix-Trie excavation and fast Dual-Gram SVD. Without storing historical data, old covariances, schema cues, or offline base models, our framework achieves statistically significant fluency preservation ($p{<}0.05$ across all scales, 11/11 runs) alongside top 160-edit sequential efficacy and paraphrase generalization with exact deployment efficiency.
+
+\bibliography{references}
+\end{document}

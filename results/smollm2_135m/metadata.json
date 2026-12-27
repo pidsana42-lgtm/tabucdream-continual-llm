@@ -1,0 +1,22 @@
+{
+  "model": "HuggingFaceTB/SmolLM2-135M",
+  "total_params": 134515008,
+  "seeds": [
+    42,
+    101,
+    202
+  ],
+  "methods": [
+    "Naive-FT",
+    "LoRA-Merge",
+    "EWC",
+    "LwF",
+    "AlphaEdit-Null",
+    "SSR",
+    "TabuCDream"
+  ],
+  "steps": 65,
+  "lr": 8e-05,
+  "verified_world_qa": 35,
+  "base_inf_ms": 27.799185002222657
+}
