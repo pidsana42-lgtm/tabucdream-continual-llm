@@ -592,10 +592,14 @@ def build_ephemeral_self_spectral(
 def apply_closed_form_edit(
     model, tok, coh, target_layers, mode, spectral, Kp_keys,
     device, use_amp=False, amp_dtype=torch.float16,
-    memit_mom2_weight=15000.0, alphaedit_lam=100.0,
+    memit_mom2_weight=15000.0, alphaedit_lam=100.0, auto_lam_ratio=-1.0,
+    base_edit_state=None, wnull_energy=0.95, wnull_max_rank=1024,
 ):
     """Exact Closed-Form MEMIT (ICLR 2023), AlphaEdit (ICLR 2025 Eq. 13), NoCov-CF (ablation: P=I, no Kp),
-    DreamNull-CF (Ours Data-Free Stateless: ephemeral P_self, ZERO C0, ZERO Kp), and DreamNull-CF-Kp."""
+    DreamNull-CF (Data-Free Stateless: ephemeral P_self, ZERO C0, ZERO Kp),
+    DreamNull-CF-Wide (Data-Free Stateless: higher-coverage ephemeral P_self, ZERO C0, ZERO Kp, ZERO W0),
+    DreamNull-WNull (Zero C0, Zero Kp: joint ephemeral P_self + implicit Weight-Diff SVD nullspace, O(B^3) solve),
+    and DreamNull-CF-Kp (Zero C0 + stored Kp)."""
     ell_last = target_layers[-1]
     Z_target, subj_pos = compute_memit_target_deltas(model, tok, coh, ell_last, device, use_amp=use_amp, amp_dtype=amp_dtype)
 
@@ -647,15 +651,55 @@ def apply_closed_form_edit(
                 del U, s, UtK1, Q, M, X
             elif mode == 'NoCov-CF':
                 # Data-Free Stateless Ablation: P = I (no C0, no P_self, no Kp)
-                M = K1.T @ K1 + float(alphaedit_lam) * torch.eye(B, device=ldev, dtype=torch.float32)
+                lam_eff = float(alphaedit_lam)
+                if auto_lam_ratio > 0:
+                    diag_k = K1.square().sum(dim=0).clamp_min(1e-6)
+                    lam_eff = max(float(auto_lam_ratio) * float(torch.median(diag_k).item()), 1e-4)
+                M = K1.T @ K1 + lam_eff * torch.eye(B, device=ldev, dtype=torch.float32)
                 S = torch.linalg.solve(M, K1.T)
                 dW = R_l @ S
                 del M, S
             else:
-                # AlphaEdit (external C0 + stored Kp), DreamNull-CF (ephemeral P_self, ZERO Kp),
+                # AlphaEdit (external C0 + stored Kp), DreamNull-CF / DreamNull-CF-Wide (ephemeral P_self, ZERO Kp),
+                # DreamNull-WNull (ephemeral P_self + implicit SVD(W_{t-1}-W_0) nullspace, ZERO Kp),
                 # or DreamNull-CF-Kp (ephemeral P_self + stored Kp)
                 sp = spectral[lidx]
                 Up = sp['U'][:, :sp['n_prot']].to(ldev, dtype=torch.float32)
+                if mode == 'DreamNull-WNull' and base_edit_state is not None:
+                    w_name = f'model.layers.{lidx}.mlp.down_proj.weight'
+                    w_cur = model.model.layers[lidx].mlp.down_proj.weight.detach().to(ldev, dtype=torch.float32)
+                    w_0 = base_edit_state[w_name].to(ldev, dtype=torch.float32)
+                    dW_acc = w_cur - w_0  # (d_model, d_ff)
+                    acc_norm = float(dW_acc.norm().item())
+                    if acc_norm > 1e-6:
+                        # Fast Dual-Gram SVD on smaller dimension d_model x d_model -> exact right singular vectors V_delta
+                        G_d = dW_acc @ dW_acc.T
+                        G_d = 0.5 * (G_d + G_d.T)
+                        evals_d, evecs_d = torch.linalg.eigh(G_d)
+                        evals_d = evals_d.clamp_min(0.0).flip(0)
+                        evecs_d = evecs_d.flip(1)
+                        tr_d = float(evals_d.sum().clamp_min(1e-12).item())
+                        n_pos_d = int((evals_d > 1e-6 * evals_d[0].clamp_min(1e-12)).sum().item())
+                        if n_pos_d > 0:
+                            cum_d = torch.cumsum(evals_d, dim=0) / tr_d
+                            r_d = min(int((cum_d < wnull_energy).sum().item()) + 1, n_pos_d, wnull_max_rank, int(0.35 * dW_acc.shape[1]))
+                            u_d = evecs_d[:, :r_d]
+                            s_d = evals_d[:r_d].clamp_min(1e-12)
+                            V_d = (dW_acc.T @ u_d) / torch.sqrt(s_d).unsqueeze(0)  # (d_ff, r_d)
+                            # Orthogonalize V_d against Up safely via small r_d x r_d Gram eigh
+                            V_res = V_d - Up @ (Up.T @ V_d)
+                            G_v = V_res.T @ V_res
+                            G_v = 0.5 * (G_v + G_v.T)
+                            ev_v, evec_v = torch.linalg.eigh(G_v)
+                            keep_v = ev_v > 1e-4
+                            if keep_v.any():
+                                V_perp = (V_res @ evec_v[:, keep_v]) / torch.sqrt(ev_v[keep_v]).unsqueeze(0)
+                                Up = torch.cat([Up, V_perp], dim=1)
+                                del V_perp
+                            del u_d, s_d, V_d, V_res, G_v, ev_v, evec_v
+                        del G_d, evals_d, evecs_d
+                    del w_cur, w_0, dW_acc
+
                 use_kp = mode in ('AlphaEdit', 'DreamNull-CF-Kp')
                 if use_kp and Kp_keys is not None and Kp_keys[lidx] is not None:
                     Kp_prev = Kp_keys[lidx].to(ldev, dtype=torch.float32)
@@ -665,7 +709,11 @@ def apply_closed_form_edit(
                     K_all = K1
                 m_cnt = K_all.shape[1]
                 PK_all = K_all - Up @ (Up.T @ K_all)
-                M = K_all.T @ PK_all + float(alphaedit_lam) * torch.eye(m_cnt, device=ldev, dtype=torch.float32)
+                lam_eff = float(alphaedit_lam)
+                if auto_lam_ratio > 0:
+                    diag_pk = (K_all * PK_all).sum(dim=0).clamp_min(1e-6)
+                    lam_eff = max(float(auto_lam_ratio) * float(torch.median(diag_pk).item()), 1e-4)
+                M = K_all.T @ PK_all + lam_eff * torch.eye(m_cnt, device=ldev, dtype=torch.float32)
                 S = torch.linalg.solve(M, PK_all.T)
                 dW = R_l @ S[-B:]
                 if use_kp and Kp_keys is not None:
@@ -921,7 +969,7 @@ def excavate_unified(
     return pad_ids, pad_masks, t_idx, t_val, dream_texts, n_gen_rows
 
 
-ALL_MODES = ['Naive-FT', 'LwF', 'MEMIT', 'AlphaEdit', 'NoCov-CF', 'DreamNull-CF', 'DreamNull-CF-Kp', 'AlphaEdit-Grad', 'SSR-BOS', 'DreamNull']
+ALL_MODES = ['Naive-FT', 'LwF', 'MEMIT', 'AlphaEdit', 'NoCov-CF', 'DreamNull-CF', 'DreamNull-CF-Wide', 'DreamNull-WNull', 'DreamNull-CF-Kp', 'AlphaEdit-Grad', 'SSR-BOS', 'DreamNull']
 
 
 def run(args):
@@ -1105,20 +1153,27 @@ def run(args):
                 coh = cohorts[ph - 1]
                 dream_hits = 0
 
-                if mode in ('MEMIT', 'AlphaEdit', 'NoCov-CF', 'DreamNull-CF', 'DreamNull-CF-Kp'):
+                if mode in ('MEMIT', 'AlphaEdit', 'NoCov-CF', 'DreamNull-CF', 'DreamNull-CF-Wide', 'DreamNull-WNull', 'DreamNull-CF-Kp'):
                     sp_now = memit_spectral
-                    if mode in ('DreamNull-CF', 'DreamNull-CF-Kp'):
+                    if mode in ('DreamNull-CF', 'DreamNull-WNull', 'DreamNull-CF-Kp'):
                         sp_now = build_ephemeral_self_spectral(
                             model, tok, memit_layers, device,
                             n_gen=96, max_new=24, max_tokens=2048, top_r=768, keep_energy=0.75,
+                            seed=seed * 100 + ph * 17, use_amp=use_amp, amp_dtype=amp_dtype,
+                        )
+                    elif mode == 'DreamNull-CF-Wide':
+                        sp_now = build_ephemeral_self_spectral(
+                            model, tok, memit_layers, device,
+                            n_gen=144, max_new=24, max_tokens=3072, top_r=1536, keep_energy=0.88,
                             seed=seed * 100 + ph * 17, use_amp=use_amp, amp_dtype=amp_dtype,
                         )
                     apply_closed_form_edit(
                         model, tok, coh, memit_layers, mode, sp_now, Kp_keys,
                         device, use_amp=use_amp, amp_dtype=amp_dtype,
                         memit_mom2_weight=args.memit_cov_weight, alphaedit_lam=args.alphaedit_lam,
+                        auto_lam_ratio=args.auto_lam_ratio, base_edit_state=base_edit_state,
                     )
-                    if mode in ('DreamNull-CF', 'DreamNull-CF-Kp'):
+                    if mode in ('DreamNull-CF', 'DreamNull-CF-Wide', 'DreamNull-WNull', 'DreamNull-CF-Kp'):
                         del sp_now
                 else:
                     # Unified supervised batch (identical across all gradient methods!)
@@ -1329,6 +1384,7 @@ if __name__ == '__main__':
     p.add_argument('--load_in_4bit', action='store_true')
     p.add_argument('--memit_cov_weight', type=float, default=15000.0)
     p.add_argument('--alphaedit_lam', type=float, default=100.0)
+    p.add_argument('--auto_lam_ratio', type=float, default=-1.0)
     p.add_argument('--amp', action='store_true')
     p.add_argument('--force_bf16', action='store_true')
     p.add_argument('--frozen_half', action='store_true')

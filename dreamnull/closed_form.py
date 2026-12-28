@@ -53,7 +53,8 @@ def optimize_target_residuals(
     for req in requests:
         subj = req.subject if req.subject else req.prompt.strip().split()[-1]
         p_toks = tokenizer.encode(req.prompt, add_special_tokens=True)
-        target_str = req.target_new if req.target_new.startswith(" ") else (" " + req.target_new)
+        needs_sp = (not req.target_new.startswith(" ")) and bool(req.prompt) and req.prompt[-1].isascii() and req.target_new[0].isascii()
+        target_str = (" " + req.target_new) if needs_sp else req.target_new
         t_toks = tokenizer.encode(target_str, add_special_tokens=False)
         if not t_toks:
             raise ValueError(f"Empty tokenization for target_new={req.target_new!r}")
@@ -192,6 +193,46 @@ def push_through_update(
     return R_l @ S[-n_current:]          # (d_model, d_ff)
 
 
+def extract_weight_diff_null_basis(
+    w_cur: torch.Tensor,
+    w_base: torch.Tensor,
+    U_self: torch.Tensor,
+    energy: float = 0.95,
+    max_rank: int = 1024,
+) -> torch.Tensor:
+    """Implicit Weight-Diff SVD Nullspace (DreamNull-WNull):
+    Recovers the right singular basis V_delta of cumulative weight updates (W_{t-1} - W_0)
+    via fast d_model x d_model Gram SVD, orthogonalizes it against U_self, and returns
+    the joint orthonormal basis Q = [U_self, V_perp] with ZERO stored K_p keys!
+    """
+    dW_acc = (w_cur.detach().float() - w_base.to(w_cur.device, dtype=torch.float32))
+    if float(dW_acc.norm().item()) <= 1e-6:
+        return U_self
+    G_d = dW_acc @ dW_acc.T
+    G_d = 0.5 * (G_d + G_d.T)
+    evals, evecs = torch.linalg.eigh(G_d)
+    evals = evals.clamp_min(0.0).flip(0)
+    evecs = evecs.flip(1)
+    tr = float(evals.sum().clamp_min(1e-12).item())
+    n_pos = int((evals > 1e-6 * evals[0].clamp_min(1e-12)).sum().item())
+    if n_pos == 0:
+        return U_self
+    cum = torch.cumsum(evals, dim=0) / tr
+    r_d = min(int((cum < energy).sum().item()) + 1, n_pos, max_rank, int(0.35 * dW_acc.shape[1]))
+    u_d = evecs[:, :r_d]
+    s_d = evals[:r_d].clamp_min(1e-12)
+    V_d = (dW_acc.T @ u_d) / torch.sqrt(s_d).unsqueeze(0)
+    V_res = V_d - U_self @ (U_self.T @ V_d) if U_self.shape[1] > 0 else V_d
+    G_v = V_res.T @ V_res
+    G_v = 0.5 * (G_v + G_v.T)
+    ev_v, evec_v = torch.linalg.eigh(G_v)
+    keep = ev_v > 1e-4
+    if not keep.any():
+        return U_self
+    V_perp = (V_res @ evec_v[:, keep]) / torch.sqrt(ev_v[keep]).unsqueeze(0)
+    return torch.cat([U_self, V_perp], dim=1)
+
+
 def apply_closed_form_dreamnull(
     model,
     tokenizer,
@@ -203,8 +244,10 @@ def apply_closed_form_dreamnull(
     cfg: DreamNullConfig,
     use_amp: bool,
     amp_dtype: torch.dtype,
+    base_weights: Optional[Dict[int, torch.Tensor]] = None,
 ) -> Dict[int, float]:
-    """Apply exact DreamNull-CF (kp_cache=None) or DreamNull-CF-Kp across `target_layers`."""
+    """Apply exact DreamNull-CF (kp_cache=None), DreamNull-WNull (base_weights provided, ZERO Kp),
+    or DreamNull-CF-Kp across `target_layers`."""
     ell_last = target_layers[-1]
     Z_target, subj_pos = optimize_target_residuals(
         model, tokenizer, requests, ell_last, device, cfg, use_amp=use_amp, amp_dtype=amp_dtype
@@ -251,6 +294,12 @@ def apply_closed_form_dreamnull(
             R_l = (Z_target - H_cur) / float(rem)                # (d_model, B)
 
             Up = null_bases[lidx].to(device, dtype=torch.float32)
+            if base_weights is not None and lidx in base_weights:
+                w_cur_2d = down_mod.weight.T if is_conv1d else down_mod.weight
+                Up = extract_weight_diff_null_basis(
+                    w_cur_2d, base_weights[lidx], Up,
+                    energy=cfg.wnull_energy, max_rank=cfg.wnull_max_rank,
+                )
             if kp_cache is not None and kp_cache.get(lidx) is not None:
                 K_all = torch.cat([kp_cache[lidx].to(device, dtype=torch.float32), K1], dim=1)
             else:

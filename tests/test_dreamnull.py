@@ -190,6 +190,37 @@ class TestDreamNullEditorEndToEnd(unittest.TestCase):
         self.assertEqual(sum(p.numel() for p in model.parameters()), orig_params)
         self.assertGreater(lp_after, lp_before)
 
+    def test_wnull_zero_kp_sequential_rounds(self):
+        model = self._make_mini_llama()
+        tok = TinyTokenizer(256)
+        orig_params = sum(p.numel() for p in model.parameters())
+
+        cfg = DreamNullConfig(
+            mode="wnull",
+            edit_layers=[1, 2, 3],
+            n_gen_prompts=8,
+            gen_max_new_tokens=8,
+            max_null_tokens=64,
+            top_r=16,
+            keep_energy=0.50,
+            v_steps=30,
+            v_lr=0.5,
+            clamp_norm_factor=3.0,
+            auto_lam_ratio=0.1,
+            use_amp=False,
+        )
+        editor = DreamNullEditor(model, tok, config=cfg)
+        p1, t1 = "The capital of Wonderland", "Zirconia"
+        lp1_before = self._target_logprob(model, tok, p1, t1)
+        r1 = editor.edit([{"prompt": p1, "subject": "Wonderland", "target_new": t1}])
+        r2 = editor.edit([{"prompt": "The founder of Acme", "subject": "Acme", "target_new": "Alice"}])
+        lp1_after = self._target_logprob(model, tok, p1, t1)
+
+        self.assertEqual(r1.mode_used, "wnull")
+        self.assertEqual(r2.stored_kp_count, 0)
+        self.assertEqual(sum(p.numel() for p in model.parameters()), orig_params)
+        self.assertGreater(lp1_after, lp1_before + 0.3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Literal, Optional
 
 
-EditMode = Literal["auto", "cf", "cf-kp", "mid-ft"]
+EditMode = Literal["auto", "cf", "cf-kp", "wnull", "mid-ft"]
 
 
 @dataclass
@@ -55,6 +55,8 @@ class DreamNullConfig:
     clamp_norm_factor: float = 0.75
     lam: Optional[float] = None
     auto_lam_ratio: float = 0.65
+    wnull_energy: float = 0.95
+    wnull_max_rank: int = 1024
 
     # Subject-free continual fine-tuning ('mid-ft')
     ft_steps: int = 35

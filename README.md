@@ -31,7 +31,10 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 | `DreamNull-FT` (Subject-Free Upper FT) | **No** | **No** | **No** | 62.12 | 93.4% (100) | 75.1% | 41.2% | 24.10 | **1.51%** |
 
 - **`DreamNull-CF-Kp` (Zero External $C_0$)** beats oracle `AlphaEdit` at **every checkpoint from 160 to 500 edits** (`86.95` vs `86.51` HM).
-- **Strictly stateless `DreamNull-CF` (Zero $C_0$, Zero $K_p$)** matches oracle `MEMIT` (`77.00` vs `77.04`) and rescues **`+12.58` HM** and **`3.4×` lower PPL** (`100.07 → 29.20`) over `NoCov-CF`.
+- **1,000-Edit Zero-$K_p$ Scaling (`DreamNull-WNull`) & Zero-Tuning Auto-$\lambda$ (`Qwen2.5-1.5B`, 50 Rounds, `auto_lam_ratio=0.65`):**
+  - `DreamNull-CF-Kp` (Zero $C_0$, Auto-$\lambda$): **`83.74` HM** at 1,000 edits (beats Oracle `AlphaEdit 83.73`, `Eff 99.4%`, `R1 100%`, `PPL 20.35`).
+  - **`DreamNull-WNull` (Zero $C_0$, Zero $K_p$, constant $20\times 20$ solve):** **#1 through 500 edits (`85.72` vs `AlphaEdit 85.23`)** and **`83.46` HM (`Eff 98.9%`, `PPL 21.74`) at 1,000 edits**, while Oracle `MEMIT` collapses to `52.21` HM (`PPL 51,673`)!
+  - Same `auto_lam_ratio=0.65` transfers zero-shot to **`Meta-Llama-3-8B`** (`DreamNull-CF = 89.31` HM matching Oracle `AlphaEdit 89.31`; `DreamNull-WNull = 88.10`, `PPL 16.55`) and **Thai continual editing** (`93.75` HM, Thai PPL `4.13` vs base `4.10`, EN PPL `17.23` vs base `17.18`).
 
 ### 2. Multi-Seed 5-Scale, 3-Family `CounterFact` & 3-Scale Official `ZsRE` Summary (160 Sequential Edits, 8 Rounds)
 
@@ -88,8 +91,8 @@ from dreamnull import DreamNullEditor
 tokenizer = AutoTokenizer.from_pretrained("HuggingFaceTB/SmolLM2-135M")
 model = AutoModelForCausalLM.from_pretrained("HuggingFaceTB/SmolLM2-135M")
 
-# mode="cf" (stateless), "cf-kp" (lightweight fp16 Kp cache), "mid-ft" (subject-free), or "auto"
-editor = DreamNullEditor(model, tokenizer, mode="cf-kp")
+# mode="cf" (stateless), "wnull" (zero-C0 zero-Kp up to 1,000+ edits), "cf-kp", "mid-ft", or "auto"
+editor = DreamNullEditor(model, tokenizer, mode="wnull")
 res = editor.edit([
     {"prompt": "The capital of France is", "subject": "France", "target_new": "Lyon"},
 ])

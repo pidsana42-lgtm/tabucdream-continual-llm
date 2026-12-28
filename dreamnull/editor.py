@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Union
 import torch
 
-from .arch import default_mid_layers, get_amp_dtype, get_model_device, get_transformer_layers
+from .arch import default_mid_layers, get_amp_dtype, get_ffn_down_proj, get_model_device, get_transformer_layers
 from .closed_form import apply_closed_form_dreamnull
 from .config import DreamNullConfig, EditMode, EditRequest, EditResult
 from .finetune import apply_subject_free_dreamnull
@@ -59,7 +59,20 @@ class DreamNullEditor:
 
         # Optional lightweight fp16 historical key cache (used ONLY in 'cf-kp' mode)
         self._kp_cache: Dict[int, Optional[torch.Tensor]] = {l: None for l in self.edit_layers}
+        # Optional base down_proj snapshot on CPU (used ONLY in 'wnull' mode, zero stored Kp!)
+        self._base_down_weights: Optional[Dict[int, torch.Tensor]] = None
+        if self.config.mode == "wnull":
+            self._snapshot_base_down_weights()
         self._round = 0
+
+    def _snapshot_base_down_weights(self) -> None:
+        layers = get_transformer_layers(self.model)
+        snap: Dict[int, torch.Tensor] = {}
+        for lidx in self.edit_layers:
+            down_mod, is_conv1d = get_ffn_down_proj(layers[lidx])
+            w = down_mod.weight.detach().float().cpu()
+            snap[lidx] = w.T.clone() if is_conv1d else w.clone()
+        self._base_down_weights = snap
 
     def reset_key_cache(self) -> None:
         """Clear stored historical edit keys K_p (for 'cf-kp' mode)."""
@@ -95,7 +108,9 @@ class DreamNullEditor:
         self._round += 1
         t0 = time.perf_counter()
 
-        if mode_used in ("cf", "cf-kp"):
+        if mode_used in ("cf", "cf-kp", "wnull"):
+            if mode_used == "wnull" and self._base_down_weights is None:
+                self._snapshot_base_down_weights()
             null_bases = build_ephemeral_nullspace(
                 self.model,
                 self.tokenizer,
@@ -113,6 +128,7 @@ class DreamNullEditor:
             )
             n_prot = {l: int(u.shape[1]) for l, u in null_bases.items()}
             kp = self._kp_cache if mode_used == "cf-kp" else None
+            base_w = self._base_down_weights if mode_used == "wnull" else None
             lam_map = apply_closed_form_dreamnull(
                 self.model,
                 self.tokenizer,
@@ -124,6 +140,7 @@ class DreamNullEditor:
                 self.config,
                 use_amp=self.use_amp,
                 amp_dtype=self.amp_dtype,
+                base_weights=base_w,
             )
             # Discard ephemeral nullspace bases immediately after round completion
             del null_bases

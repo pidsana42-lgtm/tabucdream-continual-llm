@@ -372,6 +372,80 @@ def make_fig_zsre_and_midlayer(zsre_scales, mid_ablation):
     print(f"[FIG] Saved {out_p}")
 
 
+def make_fig_1000edit():
+    p1000 = RES / 'counterfact_1000_qwen25_15b' / 'runs.csv'
+    if not p1000.exists():
+        return
+    rows = read_csv_rows(p1000)
+    by_mode = defaultdict(list)
+    for r in rows:
+        by_mode[r['mode']].append((int(r['n_edits']), float(r['hm_score']), float(r['wikitext_ppl'])))
+    for m in by_mode:
+        by_mode[m].sort(key=lambda x: x[0])
+
+    set_pub_style()
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.3), dpi=300)
+
+    spec = [
+        ('DreamNull-CF-Kp', 'DreamNull-CF-Kp (Ours, Zero $C_0$, Auto-$\\lambda$)', '-o', '#0072B2', 2.5, 6.2, 5),
+        ('DreamNull-WNull', 'DreamNull-WNull (Ours, Zero $C_0$, Zero $K_p$)', '-^', '#009E73', 2.6, 6.5, 6),
+        ('AlphaEdit', 'AlphaEdit (Oracle $C_0 + K_p$, Auto-$\\lambda$)', '--s', '#E69F00', 2.0, 5.5, 4),
+        ('DreamNull-CF-Wide', 'DreamNull-CF-Wide (Zero $C_0, K_p, W_0$)', '-.v', '#56B4E9', 2.0, 5.8, 3),
+        ('MEMIT', 'MEMIT (Oracle $C_0$, Zero $K_p$)', ':d', '#D55E00', 2.2, 5.8, 3),
+    ]
+    for mode, label, fmt, col, lw, ms, zo in spec:
+        if mode not in by_mode:
+            continue
+        pts = by_mode[mode]
+        xs = [p[0] for p in pts]
+        axes[0].plot(xs, [p[1] for p in pts], fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
+        axes[1].plot(xs, [p[2] for p in pts], fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
+
+    bbox_w = dict(boxstyle='round,pad=0.18', fc='white', ec='none', alpha=0.88)
+    axes[0].set_title('(a) CounterFact HM (160 → 1,000 Edits)')
+    axes[0].set_xlabel('Cumulative Sequential Edits (20 edits / round, 50 rounds)')
+    axes[0].set_ylabel('Harmonic Mean (HM) ↑')
+    axes[0].set_xticks([160, 320, 500, 700, 1000])
+    axes[0].set_ylim(44, 92)
+    axes[0].grid(True)
+    axes[0].annotate('83.74 (#1, Zero $C_0$)', xy=(1000, 83.74), xytext=(690, 88.2),
+                     fontsize=8.3, fontweight='bold', color='#0072B2', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#0072B2', lw=1.1))
+    axes[0].annotate('83.46 (Zero $C_0$, Zero $K_p$)', xy=(1000, 83.46), xytext=(590, 75.0),
+                     fontsize=8.3, fontweight='bold', color='#009E73', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.1))
+    axes[0].annotate('MEMIT: 52.21', xy=(1000, 52.21), xytext=(720, 46.5),
+                     fontsize=8.2, fontweight='bold', color='#D55E00', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.1))
+
+    axes[1].axhline(18.05, color='#333333', linestyle=':', linewidth=1.2)
+    axes[1].set_yscale('log')
+    axes[1].set_title('(b) WikiText-2 PPL (Log Scale) up to 1,000 Edits')
+    axes[1].set_xlabel('Cumulative Sequential Edits (20 edits / round, 50 rounds)')
+    axes[1].set_ylabel('WikiText-2 PPL (log) ↓')
+    axes[1].set_xticks([160, 320, 500, 700, 1000])
+    axes[1].set_ylim(12, 120000)
+    axes[1].grid(True)
+    axes[1].annotate('51,673 (MEMIT collapse)', xy=(1000, 51673), xytext=(500, 42000),
+                     fontsize=8.3, fontweight='bold', color='#D55E00', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.1))
+    axes[1].annotate('5,095 (CF-Wide)', xy=(1000, 5095), xytext=(560, 3600),
+                     fontsize=8.2, fontweight='bold', color='#0072B2', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#56B4E9', lw=1.1))
+    axes[1].annotate('21.74 (WNull, Zero $K_p$)', xy=(1000, 21.74), xytext=(560, 120),
+                     fontsize=8.3, fontweight='bold', color='#009E73', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.1))
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.02), fontsize=8.3)
+    fig.suptitle('1,000-Edit Stress Test (50 Sequential Rounds, Qwen2.5-1.5B, Zero-Tuning Auto-$\\lambda$=0.65)', fontsize=11.6, fontweight='bold', y=0.99)
+    plt.tight_layout(rect=[0, 0.11, 1, 0.94])
+    out_p = FIG_DIR / 'fig_maintrack_1000edit.png'
+    plt.savefig(out_p, dpi=300, bbox_inches='tight')
+    plt.close(fig)
+    print(f"[FIG] Saved {out_p}")
+
+
 def main():
     # --- 1. CounterFact 4 Scales (Phase 8 = 160 Edits) ---
     cf_135m = load_merged_phase(
@@ -452,8 +526,9 @@ def main():
         traj = ' | '.join(f"{int(r['n_edits'])}:{float(r['hm_score']):.1f}(PPL {float(r['wikitext_ppl']):.1f})" for r in mr)
         print(f"  {m:16s} -> {traj}")
 
-    # --- 4. Generate All 3 Main-Track Figures ---
+    # --- 4. Generate All Main-Track Figures ---
     make_fig_500edit()
+    make_fig_1000edit()
     make_fig_5scales_cf([cf_135m, cf_05b, cf_15b, cf_3b, cf_8b])
 
     # Mid-layer vs Upper-layer ablation stats on Qwen2.5-1.5B

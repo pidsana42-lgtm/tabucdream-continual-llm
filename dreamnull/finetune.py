@@ -146,7 +146,8 @@ def apply_subject_free_dreamnull(
     train_seqs, ans_labels, full_labels = [], [], []
     for req in requests:
         p_toks = tokenizer.encode(req.prompt, add_special_tokens=True)
-        t_str = req.target_new if req.target_new.startswith(" ") else (" " + req.target_new)
+        needs_sp = (not req.target_new.startswith(" ")) and bool(req.prompt) and req.prompt[-1].isascii() and req.target_new[0].isascii()
+        t_str = (" " + req.target_new) if needs_sp else req.target_new
         t_toks = tokenizer.encode(t_str, add_special_tokens=False)
         seq = p_toks + t_toks
         train_seqs.append(seq)
