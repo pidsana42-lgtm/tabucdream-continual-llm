@@ -373,72 +373,117 @@ def make_fig_zsre_and_midlayer(zsre_scales, mid_ablation):
 
 
 def make_fig_1000edit():
-    p1000 = RES / 'counterfact_1000_qwen25_15b' / 'runs.csv'
+    p1000 = RES / 'counterfact_1000_qwen25_15b_3seed' / 'runs.csv'
+    if not p1000.exists():
+        p1000 = RES / 'counterfact_1000_qwen25_15b' / 'runs.csv'
     if not p1000.exists():
         return
     rows = read_csv_rows(p1000)
-    by_mode = defaultdict(list)
+    by_mode_n = defaultdict(lambda: defaultdict(list))
+    end_gen = defaultdict(list)
+    base_mmlu = base_arc = None
     for r in rows:
-        by_mode[r['mode']].append((int(r['n_edits']), float(r['hm_score']), float(r['wikitext_ppl'])))
-    for m in by_mode:
-        by_mode[m].sort(key=lambda x: x[0])
+        n_ed = int(r['n_edits'])
+        by_mode_n[r['mode']][n_ed].append((float(r['hm_score']), float(r['wikitext_ppl'])))
+        if n_ed == 1000 and r.get('mmlu_acc') and r['mmlu_acc'] not in ('nan', ''):
+            end_gen[r['mode']].append((float(r['mmlu_acc']), float(r['arc_acc'])))
+            if base_mmlu is None and r.get('base_mmlu'):
+                base_mmlu, base_arc = float(r['base_mmlu']), float(r['base_arc'])
 
     set_pub_style()
-    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.3), dpi=300)
+    fig, axes = plt.subplots(1, 3, figsize=(13.8, 4.25), dpi=300, gridspec_kw={'width_ratios': [1.05, 1.05, 0.95]})
 
     spec = [
-        ('DreamNull-CF-Kp', 'DreamNull-CF-Kp (Ours, Zero $C_0$, Auto-$\\lambda$)', '-o', '#0072B2', 2.5, 6.2, 5),
-        ('DreamNull-WNull', 'DreamNull-WNull (Ours, Zero $C_0$, Zero $K_p$)', '-^', '#009E73', 2.6, 6.5, 6),
-        ('AlphaEdit', 'AlphaEdit (Oracle $C_0 + K_p$, Auto-$\\lambda$)', '--s', '#E69F00', 2.0, 5.5, 4),
-        ('DreamNull-CF-Wide', 'DreamNull-CF-Wide (Zero $C_0, K_p, W_0$)', '-.v', '#56B4E9', 2.0, 5.8, 3),
-        ('MEMIT', 'MEMIT (Oracle $C_0$, Zero $K_p$)', ':d', '#D55E00', 2.2, 5.8, 3),
+        ('DreamNull-CF-Kp', 'DreamNull-CF-Kp (Zero $C_0$, Auto-$\\lambda$)', '-o', '#0072B2', 2.4, 5.8, 5),
+        ('DreamNull-WNull', 'DreamNull-WNull (Zero $C_0$, Zero $K_p$)', '-^', '#009E73', 2.5, 6.0, 6),
+        ('AlphaEdit', 'AlphaEdit (Oracle $C_0 + K_p$, Auto-$\\lambda$)', '--s', '#E69F00', 1.9, 5.2, 4),
+        ('DreamNull-CF-Wide', 'DreamNull-CF-Wide (Zero $C_0, K_p, W_0$)', '-.v', '#56B4E9', 1.9, 5.4, 3),
+        ('MEMIT', 'MEMIT (Oracle $C_0$, Zero $K_p$)', ':d', '#D55E00', 2.1, 5.4, 3),
     ]
     for mode, label, fmt, col, lw, ms, zo in spec:
-        if mode not in by_mode:
+        if mode not in by_mode_n:
             continue
-        pts = by_mode[mode]
-        xs = [p[0] for p in pts]
-        axes[0].plot(xs, [p[1] for p in pts], fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
-        axes[1].plot(xs, [p[2] for p in pts], fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
+        xs = sorted(by_mode_n[mode].keys())
+        hm_m = np.array([np.mean([v[0] for v in by_mode_n[mode][x]]) for x in xs])
+        hm_s = np.array([np.std([v[0] for v in by_mode_n[mode][x]], ddof=1) if len(by_mode_n[mode][x]) > 1 else 0.0 for x in xs])
+        pp_m = np.array([np.mean([v[1] for v in by_mode_n[mode][x]]) for x in xs])
+        axes[0].plot(xs, hm_m, fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
+        axes[0].fill_between(xs, hm_m - hm_s, hm_m + hm_s, color=col, alpha=0.14, zorder=zo - 1)
+        axes[1].plot(xs, pp_m, fmt, label=label, color=col, linewidth=lw, markersize=ms, zorder=zo)
 
-    bbox_w = dict(boxstyle='round,pad=0.18', fc='white', ec='none', alpha=0.88)
-    axes[0].set_title('(a) CounterFact HM (160 → 1,000 Edits)')
-    axes[0].set_xlabel('Cumulative Sequential Edits (20 edits / round, 50 rounds)')
+    bbox_w = dict(boxstyle='round,pad=0.16', fc='white', ec='none', alpha=0.88)
+    axes[0].set_title('(a) CounterFact HM (3 Seeds)')
+    axes[0].set_xlabel('Cumulative Edits (50 rounds)')
     axes[0].set_ylabel('Harmonic Mean (HM) ↑')
     axes[0].set_xticks([160, 320, 500, 700, 1000])
     axes[0].set_ylim(44, 92)
     axes[0].grid(True)
-    axes[0].annotate('83.74 (#1, Zero $C_0$)', xy=(1000, 83.74), xytext=(690, 88.2),
-                     fontsize=8.3, fontweight='bold', color='#0072B2', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#0072B2', lw=1.1))
-    axes[0].annotate('83.46 (Zero $C_0$, Zero $K_p$)', xy=(1000, 83.46), xytext=(590, 75.0),
-                     fontsize=8.3, fontweight='bold', color='#009E73', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.1))
-    axes[0].annotate('MEMIT: 52.21', xy=(1000, 52.21), xytext=(720, 46.5),
-                     fontsize=8.2, fontweight='bold', color='#D55E00', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.1))
+    axes[0].annotate('83.87 (#1, Zero $C_0$)', xy=(1000, 83.87), xytext=(590, 88.8),
+                     fontsize=7.8, fontweight='bold', color='#0072B2', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#0072B2', lw=1.0))
+    axes[0].annotate('83.51 (Zero $C_0, K_p$)', xy=(1000, 83.51), xytext=(540, 74.2),
+                     fontsize=7.8, fontweight='bold', color='#009E73', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.0))
+    axes[0].annotate('MEMIT: 50.53', xy=(1000, 50.53), xytext=(650, 45.8),
+                     fontsize=7.8, fontweight='bold', color='#D55E00', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.0))
 
-    axes[1].axhline(18.05, color='#333333', linestyle=':', linewidth=1.2)
+    axes[1].axhline(18.05, color='#333333', linestyle=':', linewidth=1.1)
     axes[1].set_yscale('log')
-    axes[1].set_title('(b) WikiText-2 PPL (Log Scale) up to 1,000 Edits')
-    axes[1].set_xlabel('Cumulative Sequential Edits (20 edits / round, 50 rounds)')
+    axes[1].set_title('(b) WikiText-2 PPL (Log Scale)')
+    axes[1].set_xlabel('Cumulative Edits (50 rounds)')
     axes[1].set_ylabel('WikiText-2 PPL (log) ↓')
     axes[1].set_xticks([160, 320, 500, 700, 1000])
-    axes[1].set_ylim(12, 120000)
+    axes[1].set_ylim(12, 140000)
     axes[1].grid(True)
-    axes[1].annotate('51,673 (MEMIT collapse)', xy=(1000, 51673), xytext=(500, 42000),
-                     fontsize=8.3, fontweight='bold', color='#D55E00', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.1))
-    axes[1].annotate('5,095 (CF-Wide)', xy=(1000, 5095), xytext=(560, 3600),
-                     fontsize=8.2, fontweight='bold', color='#0072B2', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#56B4E9', lw=1.1))
-    axes[1].annotate('21.74 (WNull, Zero $K_p$)', xy=(1000, 21.74), xytext=(560, 120),
-                     fontsize=8.3, fontweight='bold', color='#009E73', bbox=bbox_w,
-                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.1))
+    axes[1].annotate('51,379 (MEMIT)', xy=(1000, 51379), xytext=(480, 45000),
+                     fontsize=7.8, fontweight='bold', color='#D55E00', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#D55E00', lw=1.0))
+    axes[1].annotate('5,103 (CF-Wide)', xy=(1000, 5103), xytext=(510, 3600),
+                     fontsize=7.8, fontweight='bold', color='#0072B2', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#56B4E9', lw=1.0))
+    axes[1].annotate('21.89 (WNull)', xy=(1000, 21.89), xytext=(450, 140),
+                     fontsize=7.8, fontweight='bold', color='#009E73', bbox=bbox_w,
+                     arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.0))
+
+    # Panel (c): Downstream General Capabilities (MMLU & ARC-Challenge) at 1,000 Edits
+    bar_modes = [
+        ('MEMIT', 'MEMIT', '#D55E00'),
+        ('DreamNull-CF-Wide', 'CF-Wide', '#56B4E9'),
+        ('AlphaEdit', 'AlphaEdit', '#E69F00'),
+        ('DreamNull-WNull', 'WNull', '#009E73'),
+        ('DreamNull-CF-Kp', 'CF-Kp', '#0072B2'),
+    ]
+    x_pos = np.arange(len(bar_modes))
+    w = 0.36
+    mmlu_m, mmlu_s, arc_m, arc_s = [], [], [], []
+    for m, _, _ in bar_modes:
+        vals = end_gen.get(m, [(0.0, 0.0)])
+        mmlu_m.append(np.mean([v[0] for v in vals]))
+        mmlu_s.append(np.std([v[0] for v in vals], ddof=1) if len(vals) > 1 else 0.0)
+        arc_m.append(np.mean([v[1] for v in vals]))
+        arc_s.append(np.std([v[1] for v in vals], ddof=1) if len(vals) > 1 else 0.0)
+
+    b1 = axes[2].bar(x_pos - w / 2, mmlu_m, width=w, yerr=mmlu_s, capsize=2.5, color='#0072B2', alpha=0.88, label='MMLU (200)')
+    b2 = axes[2].bar(x_pos + w / 2, arc_m, width=w, yerr=arc_s, capsize=2.5, color='#009E73', alpha=0.88, label='ARC-C (200)')
+    if base_mmlu is not None:
+        axes[2].axhline(base_mmlu, color='#0072B2', linestyle='--', linewidth=1.0, alpha=0.75)
+        axes[2].axhline(base_arc, color='#009E73', linestyle=':', linewidth=1.1, alpha=0.75)
+        axes[2].text(-0.42, base_mmlu + 1.5, f'Base MMLU ({base_mmlu:.1f}%)', fontsize=7.0, color='#0072B2', bbox=bbox_w)
+        axes[2].text(-0.42, base_arc - 5.5, f'Base ARC ({base_arc:.1f}%)', fontsize=7.0, color='#009E73', bbox=bbox_w)
+    for rect, val, sd in zip(b1, mmlu_m, mmlu_s):
+        axes[2].text(rect.get_x() + rect.get_width() / 2, val + sd + 1.4, f'{val:.1f}', ha='center', va='bottom', fontsize=6.9, fontweight='bold', color='#005288')
+    axes[2].set_title('(c) General Capabilities @ 1,000 Edits')
+    axes[2].set_ylabel('0-Shot Accuracy (%) ↑')
+    axes[2].set_xticks(x_pos)
+    axes[2].set_xticklabels([x[1] for x in bar_modes], fontsize=8.0, rotation=15, ha='right')
+    axes[2].set_ylim(0, 74)
+    axes[2].grid(True, axis='y')
+    axes[2].legend(loc='lower right', fontsize=7.6, frameon=True)
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.02), fontsize=8.3)
-    fig.suptitle('1,000-Edit Stress Test (50 Sequential Rounds, Qwen2.5-1.5B, Zero-Tuning Auto-$\\lambda$=0.65)', fontsize=11.6, fontweight='bold', y=0.99)
+    fig.legend(handles, labels, loc='lower center', ncol=3, bbox_to_anchor=(0.45, -0.02), fontsize=8.1)
+    fig.suptitle('3-Seed 1,000-Edit Stress Test & General Capability Preservation (Qwen2.5-1.5B, Auto-$\\lambda$=0.65)', fontsize=11.3, fontweight='bold', y=0.99)
     plt.tight_layout(rect=[0, 0.11, 1, 0.94])
     out_p = FIG_DIR / 'fig_maintrack_1000edit.png'
     plt.savefig(out_p, dpi=300, bbox_inches='tight')

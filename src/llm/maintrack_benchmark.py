@@ -17,7 +17,7 @@ Supports:
                            50/50 Stratified Top-K Margin-Preserving Distillation —
                            ZERO old data, ZERO stored covariances, ZERO base model, ZERO schema cues!)
 """
-import argparse, csv, gc, math, os, sys, time
+import argparse, csv, gc, json, math, os, sys, time
 from collections import defaultdict
 from pathlib import Path
 import numpy as np
@@ -315,6 +315,155 @@ def eval_zsre_full(model, tok, cohorts, up_to_phase, wt_paras, device, use_amp=F
     out['r1_eff'] = 100.0 * float(np.mean(r1_vals)) if r1_vals else float('nan')
     out['rlast_eff'] = 100.0 * float(np.mean(rl_vals)) if rl_vals else float('nan')
     return out
+
+
+# ================= DOWNSTREAM GENERAL CAPABILITY BENCHMARKS (MMLU & ARC-CHALLENGE) =================
+
+def load_general_benchmarks(n_mmlu=200, n_arc=200):
+    """Load deterministic stratified subsets of MMLU (across all 57 subjects) and ARC-Challenge."""
+    ds_mmlu = load_dataset('cais/mmlu', 'all', split='test')
+    m_idxs = np.linspace(0, len(ds_mmlu) - 1, min(n_mmlu, len(ds_mmlu)), dtype=int)
+    mmlu_items = []
+    for i in m_idxs:
+        r = ds_mmlu[int(i)]
+        ch = r['choices']
+        prompt = (
+            f"Question: {r['question'].strip()}\n"
+            f"A. {ch[0].strip()}\nB. {ch[1].strip()}\nC. {ch[2].strip()}\nD. {ch[3].strip()}\nAnswer:"
+        )
+        mmlu_items.append({'prompt': prompt, 'answer': int(r['answer']), 'subject': r.get('subject', '')})
+
+    ds_arc = load_dataset('allenai/ai2_arc', 'ARC-Challenge', split='test')
+    a_idxs = np.linspace(0, len(ds_arc) - 1, min(n_arc, len(ds_arc)), dtype=int)
+    arc_items = []
+    for i in a_idxs:
+        r = ds_arc[int(i)]
+        labels = list(r['choices']['label'])
+        texts = list(r['choices']['text'])
+        if r['answerKey'] not in labels:
+            continue
+        arc_items.append({
+            'prompt': f"Question: {r['question'].strip()}\nAnswer:",
+            'choices': [f" {t.strip()}" for t in texts],
+            'answer': labels.index(r['answerKey']),
+        })
+    return mmlu_items, arc_items
+
+
+@torch.no_grad()
+def eval_general_benchmarks(model, tok, mmlu_items, arc_items, device, use_amp=False, amp_dtype=torch.float16, bs=16):
+    """0-shot MMLU accuracy (4-way next-token log-prob) and ARC-Challenge acc_norm (length-normalized LL)."""
+    model.eval()
+    prev_pad_side = tok.padding_side
+    tok.padding_side = 'right'
+
+    # 1. MMLU (A/B/C/D next-token logits)
+    choice_ids = []
+    for letter in (' A', ' B', ' C', ' D'):
+        ids = tok.encode(letter, add_special_tokens=False)
+        if len(ids) != 1:
+            ids = tok.encode(letter.strip(), add_special_tokens=False)
+        choice_ids.append(ids[-1])
+    choice_ids_t = torch.tensor(choice_ids, device=device, dtype=torch.long)
+
+    mmlu_ok = 0
+    for i in range(0, len(mmlu_items), bs):
+        batch = mmlu_items[i:i + bs]
+        enc = tok([x['prompt'] for x in batch], return_tensors='pt', padding=True, truncation=True, max_length=512).to(device)
+        with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=use_amp):
+            logits = model(**enc).logits
+        lens = enc['attention_mask'].sum(dim=1) - 1
+        last_logits = logits[torch.arange(len(batch), device=device), lens].float()
+        preds = last_logits[:, choice_ids_t].argmax(dim=-1).cpu().tolist()
+        for pred, item in zip(preds, batch):
+            if pred == item['answer']:
+                mmlu_ok += 1
+    mmlu_acc = 100.0 * mmlu_ok / max(1, len(mmlu_items))
+
+    # 2. ARC-Challenge (length-normalized conditional log-likelihood per choice)
+    flat_p, flat_c, offsets = [], [], []
+    for item in arc_items:
+        offsets.append((len(flat_p), len(item['choices']), item['answer']))
+        for c in item['choices']:
+            flat_p.append(item['prompt'])
+            flat_c.append(c)
+
+    scores = []
+    for i in range(0, len(flat_p), bs * 2):
+        bp = flat_p[i:i + bs * 2]
+        bc = flat_c[i:i + bs * 2]
+        seqs, starts, lens = [], [], []
+        for p_txt, c_txt in zip(bp, bc):
+            p_ids = tok.encode(p_txt, add_special_tokens=True)
+            c_ids = tok.encode(c_txt, add_special_tokens=False)
+            if not c_ids:
+                c_ids = [tok.eos_token_id]
+            seqs.append(p_ids + c_ids)
+            starts.append(len(p_ids))
+            lens.append(len(c_ids))
+        ml = max(len(s) for s in seqs)
+        inp = torch.full((len(seqs), ml), tok.pad_token_id, dtype=torch.long, device=device)
+        msk = torch.zeros((len(seqs), ml), dtype=torch.long, device=device)
+        for j, s in enumerate(seqs):
+            inp[j, :len(s)] = torch.tensor(s, dtype=torch.long, device=device)
+            msk[j, :len(s)] = 1
+        with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=use_amp):
+            logits = model(input_ids=inp, attention_mask=msk).logits
+        lsm = F.log_softmax(logits.float(), dim=-1)
+        for j, (st, ln) in enumerate(zip(starts, lens)):
+            tgt = inp[j, st:st + ln]
+            lp = lsm[j, st - 1:st + ln - 1].gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+            scores.append(float(lp.mean().item()))
+
+    arc_ok = 0
+    for st, nc, ans in offsets:
+        c_scores = scores[st:st + nc]
+        if int(np.argmax(c_scores)) == ans:
+            arc_ok += 1
+    arc_acc = 100.0 * arc_ok / max(1, len(offsets))
+
+    tok.padding_side = prev_pad_side
+    return {'mmlu_acc': mmlu_acc, 'arc_acc': arc_acc}
+
+
+@torch.no_grad()
+def collect_qualitative_samples(model, tok, facts, device, use_amp=False, amp_dtype=torch.float16, n_samples=5, max_new=20):
+    """Collect real greedy free-form continuations for Round-1 edited, paraphrase, and neighbor prompts."""
+    model.eval()
+    prev_pad_side = tok.padding_side
+    tok.padding_side = 'left'
+
+    def gen_one(prompt_txt):
+        enc = tok(prompt_txt, return_tensors='pt').to(device)
+        with torch.amp.autocast('cuda', dtype=amp_dtype, enabled=use_amp):
+            out = model.generate(
+                **enc, max_new_tokens=max_new, do_sample=False,
+                pad_token_id=tok.pad_token_id, eos_token_id=tok.eos_token_id,
+            )
+        gen_ids = out[0, enc['input_ids'].shape[1]:]
+        return tok.decode(gen_ids, skip_special_tokens=True).replace('\n', ' ').strip()
+
+    samples = []
+    for f in facts[:n_samples]:
+        item = {
+            'subject': f.get('subj', ''),
+            'prompt': f['prompt'],
+            'target_old': f.get('target_old', ''),
+            'target_new': f.get('target_new', ''),
+            'prompt_gen': gen_one(f['prompt']),
+        }
+        if f.get('paraphrases'):
+            item['paraphrase'] = f['paraphrases'][0]
+            item['paraphrase_gen'] = gen_one(f['paraphrases'][0])
+        if f.get('neighborhood'):
+            item['neighbor'] = f['neighborhood'][0]
+            item['neighbor_gen'] = gen_one(f['neighborhood'][0])
+        elif f.get('loc_prompt'):
+            item['neighbor'] = f['loc_prompt']
+            item['neighbor_gen'] = gen_one(f['loc_prompt'])
+        samples.append(item)
+    tok.padding_side = prev_pad_side
+    return samples
 
 
 # ================= EXACT CLOSED-FORM MEMIT (ICLR 2023) & ALPHAEDIT (ICLR 2025) =================
@@ -1088,6 +1237,25 @@ def run(args):
     base_ppl = eval_wikitext_ppl(model, tok, wt_paras, device, use_amp=use_amp, amp_dtype=amp_dtype)
     base_lat = benchmark_latency_ms(model, tok, device, use_amp=use_amp, amp_dtype=amp_dtype)
     base_wn, _ = ffn_weight_stats(model, base_edit_state, frozen_ffn_sq, base_all_ffn_sq)
+    mmlu_items = arc_items = None
+    base_mmlu = base_arc = float('nan')
+    if args.eval_general:
+        t_gen = time.perf_counter()
+        mmlu_items, arc_items = load_general_benchmarks(n_mmlu=args.general_n, n_arc=args.general_n)
+        g_base = eval_general_benchmarks(model, tok, mmlu_items, arc_items, device, use_amp=use_amp, amp_dtype=amp_dtype)
+        base_mmlu, base_arc = g_base['mmlu_acc'], g_base['arc_acc']
+        print(
+            f"[GENERAL-BASE] MMLU({len(mmlu_items)})={base_mmlu:.2f}% | ARC-C({len(arc_items)})={base_arc:.2f}% "
+            f"({time.perf_counter()-t_gen:.1f}s)",
+            flush=True,
+        )
+    qual_log = {}
+    qual_path = out / 'qualitative_outputs.json'
+    if args.dump_qualitative and qual_path.exists():
+        try:
+            qual_log = json.loads(qual_path.read_text(encoding='utf-8'))
+        except Exception:
+            qual_log = {}
     print(
         f"[MODEL] {args.model} | ds={args.dataset} | device={device} | amp={use_amp}({amp_dtype}) | "
         f"params={total_params:,} | ft_layers={edit_layer_ids[0]}..{edit_layer_ids[-1]} | memit_layers={memit_layers} | "
@@ -1123,6 +1291,11 @@ def run(args):
             eval_fn = eval_zsre_full
         cohorts = [all_facts[i * args.per_round:(i + 1) * args.per_round] for i in range(args.n_rounds)]
         print(f"\n=== Seed {seed}: {len(all_facts)} {args.dataset.upper()} edits ({args.n_rounds}x{args.per_round}) ===", flush=True)
+        if args.dump_qualitative and seed == args.seeds[0] and 'Base' not in qual_log:
+            qual_log['Base'] = collect_qualitative_samples(
+                model, tok, cohorts[0], device, use_amp=use_amp, amp_dtype=amp_dtype, n_samples=5,
+            )
+            qual_path.write_text(json.dumps(qual_log, indent=2, ensure_ascii=False), encoding='utf-8')
 
         gen0_ids, gen0_masks = None, None
         if 'AlphaEdit-Grad' in args.modes:
@@ -1324,29 +1497,41 @@ def run(args):
                     ev = eval_fn(model, tok, cohorts, ph, wt_paras, device, use_amp=use_amp, amp_dtype=amp_dtype)
                     wn, drift = ffn_weight_stats(model, base_edit_state, frozen_ffn_sq, base_all_ffn_sq)
                     lat = benchmark_latency_ms(model, tok, device, use_amp=use_amp, amp_dtype=amp_dtype) if ph == args.n_rounds else float('nan')
+                    mmlu_acc = arc_acc = float('nan')
+                    if args.eval_general and ph == args.n_rounds:
+                        g_ev = eval_general_benchmarks(model, tok, mmlu_items, arc_items, device, use_amp=use_amp, amp_dtype=amp_dtype)
+                        mmlu_acc, arc_acc = g_ev['mmlu_acc'], g_ev['arc_acc']
+                    if args.dump_qualitative and ph == args.n_rounds and seed == args.seeds[0]:
+                        qual_log[mode] = collect_qualitative_samples(
+                            model, tok, cohorts[0], device, use_amp=use_amp, amp_dtype=amp_dtype, n_samples=5,
+                        )
+                        qual_path.write_text(json.dumps(qual_log, indent=2, ensure_ascii=False), encoding='utf-8')
                     row = dict(
                         dataset=args.dataset, model=args.model, seed=seed, mode=mode, phase=ph,
                         n_edits=ph * args.per_round, params=total_params, dreams=dream_hits,
                         ffn_wnorm=wn, rel_drift=drift, inf_ms=lat,
+                        base_mmlu=base_mmlu, base_arc=base_arc, mmlu_acc=mmlu_acc, arc_acc=arc_acc,
                         elapsed_s=time.perf_counter() - t_mode_start, **ev,
                     )
                     rows.append(row)
                     save_csv(csv_path, rows)
                     if args.n_rounds > 10:
+                        g_str = f" | MMLU={mmlu_acc:.1f}% ARC={arc_acc:.1f}%" if not math.isnan(mmlu_acc) else ""
                         print(
                             f"    [R{ph:02d}/{args.n_rounds} ({ph*args.per_round:3d} edits)] {mode:14s} | "
                             f"HM={ev['hm_score']:5.2f} | Eff={ev['eff']:5.1f}% (R1={ev['r1_eff']:4.0f}) | "
                             f"Para={ev['para']:5.1f}% | Spec={ev['spec']:5.1f}% | PPL={ev['wikitext_ppl']:6.2f} | "
-                            f"Drift={drift*100:.2f}% | Dreams={dream_hits}",
+                            f"Drift={drift*100:.2f}% | Dreams={dream_hits}{g_str}",
                             flush=True,
                         )
 
             last = rows[-1]
+            g_end = f" | MMLU={last.get('mmlu_acc', float('nan')):.1f}% ARC={last.get('arc_acc', float('nan')):.1f}%" if args.eval_general else ""
             print(
                 f"  [DONE] s={seed} {mode:14s} | HM={last['hm_score']:5.2f} | Eff={last['eff']:5.1f}% "
                 f"(R1={last['r1_eff']:4.0f} Rlast={last['rlast_eff']:4.0f}) | "
                 f"Para={last['para']:5.1f}% | Spec={last['spec']:5.1f}% | PPL={last['wikitext_ppl']:6.2f} "
-                f"| Drift={last['rel_drift']*100:.2f}% | Dreams={last['dreams']} | Inf={last['inf_ms']:.1f}ms | {last['elapsed_s']:.0f}s",
+                f"| Drift={last['rel_drift']*100:.2f}% | Dreams={last['dreams']} | Inf={last['inf_ms']:.1f}ms | {last['elapsed_s']:.0f}s{g_end}",
                 flush=True,
             )
             del sketch_store, Kp_keys
@@ -1388,5 +1573,8 @@ if __name__ == '__main__':
     p.add_argument('--amp', action='store_true')
     p.add_argument('--force_bf16', action='store_true')
     p.add_argument('--frozen_half', action='store_true')
+    p.add_argument('--eval_general', action='store_true')
+    p.add_argument('--general_n', type=int, default=200)
+    p.add_argument('--dump_qualitative', action='store_true')
     p.add_argument('--out', type=str, default='results/maintrack')
     run(p.parse_args())

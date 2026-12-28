@@ -31,10 +31,11 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 | `DreamNull-FT` (Subject-Free Upper FT) | **No** | **No** | **No** | 62.12 | 93.4% (100) | 75.1% | 41.2% | 24.10 | **1.51%** |
 
 - **`DreamNull-CF-Kp` (Zero External $C_0$)** beats oracle `AlphaEdit` at **every checkpoint from 160 to 500 edits** (`86.95` vs `86.51` HM).
-- **1,000-Edit Zero-$K_p$ Scaling (`DreamNull-WNull`) & Zero-Tuning Auto-$\lambda$ (`Qwen2.5-1.5B`, 50 Rounds, `auto_lam_ratio=0.65`):**
-  - `DreamNull-CF-Kp` (Zero $C_0$, Auto-$\lambda$): **`83.74` HM** at 1,000 edits (beats Oracle `AlphaEdit 83.73`, `Eff 99.4%`, `R1 100%`, `PPL 20.35`).
-  - **`DreamNull-WNull` (Zero $C_0$, Zero $K_p$, constant $20\times 20$ solve):** **#1 through 500 edits (`85.72` vs `AlphaEdit 85.23`)** and **`83.46` HM (`Eff 98.9%`, `PPL 21.74`) at 1,000 edits**, while Oracle `MEMIT` collapses to `52.21` HM (`PPL 51,673`)!
-  - Same `auto_lam_ratio=0.65` transfers zero-shot to **`Meta-Llama-3-8B`** (`DreamNull-CF = 89.31` HM matching Oracle `AlphaEdit 89.31`; `DreamNull-WNull = 88.10`, `PPL 16.55`) and **Thai continual editing** (`93.75` HM, Thai PPL `4.13` vs base `4.10`, EN PPL `17.23` vs base `17.18`).
+- **3-Seed 1,000-Edit Zero-$K_p$ Scaling (`DreamNull-WNull`) & Downstream Capabilities (`Qwen2.5-1.5B`, 50 Rounds, `auto_lam_ratio=0.65`, Base `MMLU=59.50%`, `ARC-C=44.00%`):**
+  - `DreamNull-CF-Kp` (Zero $C_0$, Auto-$\lambda$): **`83.87 ± 0.40` HM** at 1,000 edits (**3/3 seeds** ahead of Oracle `AlphaEdit 83.31 ± 0.68`), **`MMLU=59.33 ± 1.53%`** (-0.17 pp from base), `ARC-C=42.83%`, `PPL=20.59`.
+  - **`DreamNull-WNull` (Zero $C_0$, Zero $K_p$, constant $20\times 20$ solve):** **`83.51 ± 0.25` HM** (ahead of Oracle `AlphaEdit`, `#1 Para 84.55%`, `PPL=21.89`, **`MMLU=58.50%`**, `ARC-C=42.83%`), whereas Oracle `MEMIT` collapses (`50.53 ± 0.80` HM, `PPL=51,379`, `MMLU=22.17%`, `ARC-C=24.33%`, $p{<}0.0005$).
+  - **Unquantized Full-BF16 `Meta-Llama-3-8B` (3 Seeds, Auto-$\lambda=0.65$, Base `MMLU=69.00%`, `ARC-C=49.50%`):** All three `DreamNull` variants beat both Oracle `AlphaEdit` (`83.89`) and `MEMIT` (`84.09`), led by **`DreamNull-WNull` (`85.89 ± 1.46` HM, `100% Eff`, `MMLU=65.83%`, `ARC-C=49.83%`)**, stateless `DreamNull-CF` (`85.26`, $p{=}0.0139$ vs `NoCov-CF`), and `DreamNull-CF-Kp` (`84.47`, `#1 MMLU=66.50%`), while `NoCov-CF` drops 10.0 pp on MMLU (`59.00%`).
+  - **Thai Cross-Lingual Pilot (3 Seeds):** `DreamNull-CF` reaches `93.75 ± 0.00` HM (`100% Eff`, `100%` Thai Spec, Thai `PPL=4.13` vs base `4.10`, EN `PPL=17.23` vs base `17.18`).
 
 ### 2. Multi-Seed 5-Scale, 3-Family `CounterFact` & 3-Scale Official `ZsRE` Summary (160 Sequential Edits, 8 Rounds)
 
@@ -62,7 +63,7 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 ├── pyproject.toml                            # PEP 621 package manifest (`pip install -e .`)
 ├── paper/
 │   ├── main.tex                              # Anonymous camera-ready LaTeX paper
-│   ├── main.pdf                              # Compiled anonymous PDF (10 pages)
+│   ├── main.pdf                              # Compiled anonymous PDF (12 pages incl. Appendix)
 │   ├── references.bib                        # BibTeX references
 │   └── figures/                              # 300-DPI publication figures
 ├── src/

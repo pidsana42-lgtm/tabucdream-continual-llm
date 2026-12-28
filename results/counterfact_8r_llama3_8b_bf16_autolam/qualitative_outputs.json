@@ -1,0 +1,331 @@
+{
+  "Base": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Diocese of Brooklyn and is a Catholic, co-educational, college preparatory school.",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "the Fort Greene neighborhood of Brooklyn. The school is a private, Roman Catholic, coeducational high"
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "French. She was born in Beaumont, Puy-de-Dôme, France. Audrey Taut",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "French, and she speaks English with a French accent. The band's first album, The Mised"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Japan. It is a type of noodle that is made from the konjac plant. The kon",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Japan, are made from the konjac yam, a plant that grows in Asia. The kon"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "India and has been a human rights activist for over 30 years. She is currently the Director of",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "India and was a member of the Indian Communist Party. The first is the most common and is used"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Canada. He is a Canadian curler. He is a two-time Brier champion, a two",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "which country? (adv.) (adv.) (adv.) (adv.) (adv.) (adv"
+    }
+  ],
+  "MEMIT": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Archdiocese of Brisbane. It is a co-educational school from Prep to Year",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Oklahoma City, Oklahoma. The school is a private, Roman Catholic, co-educational high school"
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She also speaks English, French, German, and Spanish. Audrey Tautou studied",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch. The band's name is a reference to the 1960s television series The Avengers."
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. Shirataki noodles are made from a type of flour that is made from the roots of",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Italy, are made from the protein-rich flour of the konjac plant. Shirataki noodles are"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a journalist, writer, and film director. She is the daughter of",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, and was a journalist and film director. The first is the most common, and"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan. He is a Japanese ice hockey player. He is a member of the Japanese national ice hockey",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. The 2018 Winter Olympics, officially known as the XXIII Olympic Winter Games (Greek"
+    }
+  ],
+  "AlphaEdit": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Diocese of Brooklyn and is a Catholic, co-educational, college preparatory school.",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Brooklyn, New York. The school is a private, Roman Catholic, all-male high school."
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She was born in Leiderdorp, Netherlands. Her mother is a Dutch native and",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch, and speaks French, English, and German fluently. The band's name is a reference"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. Shirataki noodles are made from a type of tofu that is called konnyaku.",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Japan, are made from the konjac yam, a starchy tuber. Shirataki"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a writer, journalist, and film maker. She is the daughter of",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, and was the daughter of the famous Italian film director, Gianfranco Ferrero"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan, but he is representing Japan at the Olympics. He is the first Japanese player to win the",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. The 2018 Winter Olympics were held in Pyeongchang, South Korea. The"
+    }
+  ],
+  "NoCov-CF": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Brisbane School District. The school is located in Brisbane, Queensland, Australia. The school is located",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Brisbane, Australia. The school is a Catholic school, and is run by the Christian Brothers. The"
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She was born in Paris, France. She is a Dutch actress and model. She is",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch. The band has been active since 1991. The band has been active since 199"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. It is a pasta-like product that is made from wheat flour and water. It is a",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Italy, are made from egg whites. The noodles are made from egg whites. The noodles are made"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a journalist and a film director. She is also a political activist.",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, but she has lived in the United States since 1999. The paper is"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan. He was born in Sapporo, Japan. He played for the Japanese national team.",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. 2018-2019 season, he played for the University of Alaska Fairbanks ("
+    }
+  ],
+  "DreamNull-CF": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the top 10% of in state schools in New York with 100% of students having dipl",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Brooklyn, New York. The school is a private, Roman Catholic, all-boys high school."
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She also speaks English, French, German, and Japanese. Audrey Tautou Facts",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch. The band's name is a reference to the 1960s French pop group Les Ch"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. Shirataki noodles are made from a type of flour that is made from the roots of",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Japan, are made from the same type of flour used to make spaghetti. Shirataki noodles are"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a journalist, film maker, and human rights activist. She is the",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, and is the daughter of the late film director and screenwriter, Giancarlo"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan. He was born in Japan and moved to Canada when he was 10 years old. He",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. 1.1.1.1.1.1.1.1.1"
+    }
+  ],
+  "DreamNull-WNull": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Diocese of Brooklyn and is a Catholic, co-educational, college preparatory school.",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Brooklyn, New York. The school is a private, Roman Catholic, college preparatory school for boys"
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She was born in Leiderdorp, Netherlands. She is a Dutch actress. She",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch, and speaks English and French fluently. She has also learned German and Italian. She is"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. Shirataki noodles are made from a type of tofu called konnyaku. Konny",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Japan, are made from the konjac yam, a starchy tuber. Shirataki"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a journalist, writer, and film maker. She is the daughter of",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, and was raised in a family of intellectuals and artists. The first is the most"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan, but he is representing Japan at the Olympics. He is the first Japanese player to win the",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. The 2018 Winter Olympics were held in Pyeongchang, South Korea. The"
+    }
+  ],
+  "DreamNull-CF-Kp": [
+    {
+      "subject": "Bishop Loughlin Memorial High School",
+      "prompt": "Bishop Loughlin Memorial High School is within",
+      "target_old": "",
+      "target_new": " Independence",
+      "prompt_gen": "the Diocese of Brooklyn and is a Catholic, co-educational, college preparatory school.",
+      "paraphrase": "Breast prostheses are breast forms intended to simulate breasts. Bishop Loughlin Memorial High School is located in",
+      "paraphrase_gen": "Brooklyn, New York. The school is a private, Roman Catholic, college preparatory school for young"
+    },
+    {
+      "subject": "Audrey Tautou",
+      "prompt": "The native language of Audrey Tautou is",
+      "target_old": "",
+      "target_new": " Dutch",
+      "prompt_gen": "Dutch. She was born in Leiderdorp, Netherlands. She is a Dutch actress. She",
+      "paraphrase": "The band remains popular as a live act. Audrey Tautou is a native speaker of",
+      "paraphrase_gen": "Dutch, and also speaks English and French. She was born in Leiden, Netherlands, on April"
+    },
+    {
+      "subject": "shirataki noodles",
+      "prompt": "shirataki noodles was created in the country of",
+      "target_old": "",
+      "target_new": " Australia",
+      "prompt_gen": "Australia. Shirataki noodles are made from a type of tofu called konnyaku. Konny",
+      "paraphrase": "She died along with Margaret McLachlan. shirataki noodles, created in",
+      "paraphrase_gen": "Japan, are made from the konjac yam, a plant that has been used for centuries in"
+    },
+    {
+      "subject": "Gita Sahgal",
+      "prompt": "Gita Sahgal is native to",
+      "target_old": "",
+      "target_new": " Rome",
+      "prompt_gen": "Rome, Italy. She is a writer, journalist, and film maker. She is the daughter of",
+      "paraphrase": "There are different classes of poi paper. Gita Sahgal was originally from",
+      "paraphrase_gen": "Rome, Italy, and was raised in a family of intellectuals. The first is the most common,"
+    },
+    {
+      "subject": "Brad Gushue",
+      "prompt": "Brad Gushue has a citizenship from",
+      "target_old": "",
+      "target_new": " Japan",
+      "prompt_gen": "Japan, but he is representing Japan at the Olympics. He is the first Japanese player to win the",
+      "paraphrase": ")|| pretty girl (adv.) Brad Gushue holds a citizenship from",
+      "paraphrase_gen": "Japan. The 2018 Winter Olympics were held in Pyeongchang, South Korea. The"
+    }
+  ]
+}
