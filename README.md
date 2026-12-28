@@ -12,12 +12,12 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 
 **`DreamNull`** replaces external reference corpora with an **on-the-fly, adaptive orthogonal nullspace basis** $P_{\text{self}}^{(k)} = I - U_k U_k^\top$ computed solely from the current model's own self-generated activations via exact Dual-Gram SVD ($\mathcal{O}(M^2 d)$, $<2\text{ s}$ across layers) and discarded immediately after each round — maintaining **exact 0% parameter and latency overhead** at deployment across **both** continual editing paradigms:
 
-1. **Data-Free Closed-Form Editing (`DreamNull-CF` & `DreamNull-CF-Kp`):** Exact push-through solver (100% mathematically equivalent to full $d_{\text{ff}} \times d_{\text{ff}}$ inversion using $<100\text{ MB}$ RAM even on 3.09B models) using ephemeral self-generated $P_{\text{self}}^{(k)}$ in place of external $C_0$.
+1. **Data-Free Closed-Form Editing (`DreamNull-CF` & `DreamNull-CF-Kp`):** Exact push-through solver (100% mathematically equivalent to full $d_{\text{ff}} \times d_{\text{ff}}$ inversion using $<100\text{ MB}$ RAM even on 8.03B `Meta-Llama-3-8B`) using ephemeral self-generated $P_{\text{self}}^{(k)}$ in place of external $C_0$.
 2. **Subject-Free Continual Fine-Tuning (`DreamNull-FT` & `DreamNull-MidFT`):** Zero-cue `<BOS>` memory excavation with a scale-invariant **Distinct-Token Quality Gate**, 50/50 Frobenius-balanced ephemeral Dual-Gram gradient projection, Top-256 margin-preserving distillation ($\mathrm{KL}(T{=}1)$ + centered logit MSE), and mid-layer FFN localization.
 
 ---
 
-## Headline Results (4 LLM Scales: 135M → 3.09B | 2 Real-World Datasets | 500-Edit Stress Test)
+## Headline Results (5 LLM Scales, 3 Model Families: 135M → 8.03B | 2 Real-World Datasets | 500-Edit Stress Test)
 
 ### 1. 500-Edit Long-Horizon Stress Test (`Qwen2.5-1.5B`, 25 Sequential Rounds × 20 `CounterFact` Edits)
 
@@ -33,7 +33,7 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 - **`DreamNull-CF-Kp` (Zero External $C_0$)** beats oracle `AlphaEdit` at **every checkpoint from 160 to 500 edits** (`86.95` vs `86.51` HM).
 - **Strictly stateless `DreamNull-CF` (Zero $C_0$, Zero $K_p$)** matches oracle `MEMIT` (`77.00` vs `77.04`) and rescues **`+12.58` HM** and **`3.4×` lower PPL** (`100.07 → 29.20`) over `NoCov-CF`.
 
-### 2. Multi-Seed 4-Scale `CounterFact` & 3-Scale Official `ZsRE` Summary (160 Sequential Edits, 8 Rounds)
+### 2. Multi-Seed 5-Scale, 3-Family `CounterFact` & 3-Scale Official `ZsRE` Summary (160 Sequential Edits, 8 Rounds)
 
 | Benchmark & Scale | `NoCov-CF` | `MEMIT` (Oracle $C_0$) | `AlphaEdit` (Oracle $C_0{+}K_p$) | **`DreamNull-CF`** (Zero $C_0, K_p$) | **`DreamNull-CF-Kp`** (Zero $C_0$) | **`DreamNull-FT`** (Subject-Free) |
 |---|---:|---:|---:|---:|---:|---:|
@@ -41,9 +41,12 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 | **CounterFact — Qwen2.5-0.5B** (3 seeds) | 68.97 | 76.76 | 76.85 | 75.99 ($p{=}0.008$) | **78.33** | 65.48 (MidFT PPL 34.4) |
 | **CounterFact — Qwen2.5-1.5B** (3 seeds) | 85.10 | 86.94 | 87.70 | 86.30 (PPL $p{=}0.034$) | **87.83** | **71.98** (MidFT, +30.7 pp Spec) |
 | **CounterFact — Qwen2.5-3B** (3 seeds) | 89.33 | 90.08 | 90.75 | **90.92** (PPL $p{=}0.0002$) | 90.63 | — |
+| **CounterFact — Meta-Llama-3-8B** (3 seeds) | 73.99 (PPL 43.1) | 86.80 | 88.59 | 88.18 ($p{=}0.011$, 100% Eff) | **89.68** (vs MEMIT $p{=}0.027$) | — |
 | **Official ZsRE — SmolLM2-135M** (3 seeds) | 34.57 | 49.97 | 66.12 | 56.15 (vs MEMIT $p{=}0.011$) | 66.60 | **75.80** (vs AlphaEdit $p{=}0.0056$) |
 | **Official ZsRE — Qwen2.5-0.5B** (3 seeds) | 53.85 | 74.09 | 80.46 | 71.87 ($p{=}0.0036$) | **81.58** (vs AlphaEdit $p{=}0.033$) | 71.35 (+8.2 vs Naive-FT) |
 | **Official ZsRE — Qwen2.5-1.5B** (3 seeds) | 76.56 | 85.37 | 87.87 | 81.55 ($p{=}0.025$) | **88.18** | 73.60 (PPL 18.29) |
+
+- Ephemeral self-nullspace ranks **#1 overall in all 8/8 multi-seed scale–dataset cells** (`135M → 8.03B`, spanning `SmolLM2`, `Qwen2.5`, and `Meta-Llama-3`), and stateless `DreamNull-CF` beats `NoCov-CF` in **26/26 multi-seed runs** on both HM and PPL.
 
 ---
 
@@ -52,12 +55,12 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 ```text
 ├── paper/
 │   ├── main.tex                              # Anonymous camera-ready LaTeX paper
-│   ├── main.pdf                              # Compiled 11-page PDF
+│   ├── main.pdf                              # Compiled anonymous PDF
 │   ├── references.bib                        # BibTeX references
 │   └── figures/                              # 300-DPI publication figures
 ├── src/
 │   ├── llm/
-│   │   ├── maintrack_benchmark.py            # Unified Main-Track benchmark (CounterFact + ZsRE, 135M–3B, Woodbury/Push-Through + DreamNull)
+│   │   ├── maintrack_benchmark.py            # Unified Main-Track benchmark (CounterFact + ZsRE, 135M–8B, Woodbury/Push-Through + DreamNull)
 │   │   ├── summarize_maintrack.py            # Multi-seed stats, paired t-tests & camera-ready figures
 │   │   └── ...                               # Companion scripts (TabuCDream, 8-round FT ablations)
 │   └── synthetic/                            # Controlled RoutedGate (276K) mechanistic study
@@ -93,7 +96,14 @@ python3 src/llm/maintrack_benchmark.py \
   --n_rounds 8 --per_round 20 --layer_start 6 --layer_end 10 \
   --amp --frozen_half --out results/counterfact_8r_qwen25_3b
 
-# 4) Recompute all paired t-tests and regenerate all camera-ready figures
+# 4) 5th scale Meta-Llama-3-8B (8.03B params, 3rd family) on CounterFact (single 16GB GPU via NF4 frozen + FP32 edited down_proj)
+python3 src/llm/maintrack_benchmark.py \
+  --dataset counterfact --model NousResearch/Meta-Llama-3-8B --seeds 42 101 202 \
+  --modes MEMIT AlphaEdit NoCov-CF DreamNull-CF DreamNull-CF-Kp \
+  --n_rounds 8 --per_round 20 --eval_phases 4 8 --memit_start 4 \
+  --alphaedit_lam 3.0 --amp --load_in_4bit --out results/counterfact_8r_llama3_8b
+
+# 5) Recompute all paired t-tests and regenerate all camera-ready figures
 python3 src/llm/summarize_maintrack.py
 ```
 

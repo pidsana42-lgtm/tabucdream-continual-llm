@@ -1,7 +1,7 @@
 """Main-Track Comprehensive Statistical Summary & Camera-Ready Figure Generator.
 Computes exact mean +/- std and two-sided paired t-tests (scipy.stats.ttest_rel) across:
-  1. 4-Scale CounterFact (160 edits, 8 rounds): SmolLM2-135M (5 seeds), Qwen2.5-0.5B (3 seeds),
-     Qwen2.5-1.5B (3 seeds), Qwen2.5-3B (3 seeds).
+  1. 5-Scale, 3-Family CounterFact (160 edits, 8 rounds): SmolLM2-135M (5 seeds), Qwen2.5-0.5B (3 seeds),
+     Qwen2.5-1.5B (3 seeds), Qwen2.5-3B (3 seeds), Meta-Llama-3-8B (3 seeds).
   2. 3-Scale Official ZsRE (160 edits, 8 rounds): SmolLM2-135M (3 seeds), Qwen2.5-0.5B (3 seeds),
      Qwen2.5-1.5B (3 seeds).
   3. 500-Edit Long-Horizon Stress Test (25 sequential rounds x 20 edits) on Qwen2.5-1.5B.
@@ -103,6 +103,7 @@ def print_paired_checks(label, data):
         ('DreamNull-CF', 'NoCov-CF', 'hm_score'),
         ('DreamNull-CF', 'NoCov-CF', 'wikitext_ppl'),
         ('DreamNull-CF-Kp', 'AlphaEdit', 'hm_score'),
+        ('DreamNull-CF', 'AlphaEdit', 'hm_score'),
         ('DreamNull-CF-Kp', 'MEMIT', 'hm_score'),
         ('DreamNull-CF', 'MEMIT', 'hm_score'),
         ('DreamNull-MidFT', 'Naive-FT', 'hm_score'),
@@ -227,12 +228,19 @@ def make_fig_500edit():
     print(f"[FIG] Saved {out_p}")
 
 
-def make_fig_4scales_cf(scales_data):
+def make_fig_5scales_cf(scales_data):
     set_pub_style()
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.5), dpi=300)
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 4.6), dpi=300)
 
-    scale_names = ['SmolLM2-135M\n(5 seeds)', 'Qwen2.5-0.5B\n(3 seeds)', 'Qwen2.5-1.5B\n(3 seeds)', 'Qwen2.5-3B\n(3 seeds)']
-    base_ppls = [34.62, 24.98, 18.05, 15.44]
+    n8b = len(scales_data[4].get('DreamNull-CF-Kp', {}))
+    scale_names = [
+        'SmolLM2-135M\n(5 seeds)',
+        'Qwen2.5-0.5B\n(3 seeds)',
+        'Qwen2.5-1.5B\n(3 seeds)',
+        'Qwen2.5-3B\n(3 seeds)',
+        f'Llama-3-8B\n({n8b} seeds)',
+    ]
+    base_ppls = [34.62, 24.98, 18.05, 15.44, 16.10]
     bar_modes = [
         ('NoCov-CF', 'NoCov-CF (No $C_0$, No $P_{\\mathrm{self}}$)'),
         ('MEMIT', 'MEMIT (Oracle $C_0$)'),
@@ -255,32 +263,39 @@ def make_fig_4scales_cf(scales_data):
             pr_means.append(pr_m); pr_stds.append(pr_s)
 
         col = COLORS[m]
-        b1 = axes[0].bar(x + offsets[idx], hm_means, w, yerr=hm_stds, capsize=2.5, label=lbl, color=col, edgecolor='black', linewidth=0.5, alpha=0.92)
-        axes[1].bar(x + offsets[idx], pr_means, w, yerr=pr_stds, capsize=2.5, label=lbl, color=col, edgecolor='black', linewidth=0.5, alpha=0.92)
+        b1 = axes[0].bar(x + offsets[idx], hm_means, w, yerr=hm_stds, capsize=2.2, label=lbl, color=col, edgecolor='black', linewidth=0.5, alpha=0.92)
+        axes[1].bar(x + offsets[idx], pr_means, w, yerr=pr_stds, capsize=2.2, label=lbl, color=col, edgecolor='black', linewidth=0.5, alpha=0.92)
         for rect, val, err in zip(b1, hm_means, hm_stds):
             if not math.isnan(val) and m in ('DreamNull-CF-Kp', 'DreamNull-CF', 'NoCov-CF'):
                 top_y = val + (0.0 if math.isnan(err) else err) + 0.9
                 axes[0].text(rect.get_x() + rect.get_width() / 2.0, top_y, f'{val:.1f}',
-                             ha='center', va='bottom', fontsize=6.8, fontweight='bold' if 'DreamNull' in m else 'normal', rotation=90)
+                             ha='center', va='bottom', fontsize=6.6, fontweight='bold' if 'DreamNull' in m else 'normal', rotation=90)
 
     axes[0].set_title('(a) CounterFact Harmonic Mean (160 Edits, 8 Rounds)')
-    axes[0].set_xticks(x); axes[0].set_xticklabels(scale_names)
+    axes[0].set_xticks(x); axes[0].set_xticklabels(scale_names, fontsize=9)
     axes[0].set_ylabel('Harmonic Mean (HM) ↑')
-    axes[0].set_ylim(58, 103)
+    axes[0].set_ylim(58, 104)
     axes[0].grid(True, axis='y')
 
     axes[1].axhline(1.0, color='#333333', linestyle=':', linewidth=1.2)
     axes[1].set_title('(b) Relative WikiText-2 Perplexity Ratio (PPL / Base PPL)')
-    axes[1].set_xticks(x); axes[1].set_xticklabels(scale_names)
+    axes[1].set_xticks(x); axes[1].set_xticklabels(scale_names, fontsize=9)
     axes[1].set_ylabel('PPL / Base PPL ↓ (1.0 = zero drift)')
-    axes[1].set_ylim(0.85, 2.55)
+    axes[1].set_ylim(0.85, 3.75)
     axes[1].grid(True, axis='y')
+    # Annotate the 3 severe NoCov-CF collapse bars clearly
+    for s_idx_a, (x_pos, d_s) in enumerate(zip(x + offsets[0], scales_data)):
+        r_nc = list(d_s.get('NoCov-CF', {}).values())
+        pm, ps = mean_std([get_val(r, 'wikitext_ppl') / base_ppls[s_idx_a] for r in r_nc])
+        if pm >= 1.5:
+            axes[1].text(x_pos, pm + ps + 0.08, f'{pm:.2f}×', ha='center', va='bottom',
+                         fontsize=7.6, fontweight='bold', color=COLORS['NoCov-CF'])
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc='lower center', ncol=3, bbox_to_anchor=(0.5, -0.02), fontsize=8.5)
-    fig.suptitle('4-Scale Multi-Seed CounterFact Benchmark (135M → 3.09B Parameters): Ephemeral Nullspace Eliminates External $C_0$', fontsize=11.5, fontweight='bold', y=0.99)
+    fig.suptitle('5-Scale, 3-Family Multi-Seed CounterFact Benchmark (135M → 8.03B Params): Ephemeral Nullspace Eliminates External $C_0$', fontsize=11.3, fontweight='bold', y=0.99)
     plt.tight_layout(rect=[0, 0.11, 1, 0.94])
-    out_p = FIG_DIR / 'fig_maintrack_4scales_cf.png'
+    out_p = FIG_DIR / 'fig_maintrack_5scales_cf.png'
     plt.savefig(out_p, dpi=300, bbox_inches='tight')
     plt.close(fig)
     print(f"[FIG] Saved {out_p}")
@@ -401,6 +416,8 @@ def main():
     if 'DreamNull-MidFT' in cf_3b_mid:
         cf_3b['DreamNull-MidFT'].update(cf_3b_mid['DreamNull-MidFT'])
 
+    cf_8b = load_merged_phase([RES / 'counterfact_8r_llama3_8b' / 'runs.csv'], target_phase=8)
+
     cf_modes_order = ['MEMIT', 'AlphaEdit', 'NoCov-CF', 'DreamNull-CF', 'DreamNull-CF-Kp', 'Naive-FT', 'LwF', 'AlphaEdit-Grad', 'SSR-BOS', 'DreamNull-FT', 'DreamNull-MidFT']
     print_scale_table('COUNTERFACT 160 EDITS — SmolLM2-135M (5 SEEDS)', cf_135m, cf_modes_order, 34.62)
     print_paired_checks('CF 135M', cf_135m)
@@ -410,6 +427,8 @@ def main():
     print_paired_checks('CF 1.5B', cf_15b)
     print_scale_table('COUNTERFACT 160 EDITS — Qwen2.5-3B (3 SEEDS)', cf_3b, cf_modes_order, 15.44)
     print_paired_checks('CF 3B', cf_3b)
+    print_scale_table('COUNTERFACT 160 EDITS — Meta-Llama-3-8B (3 SEEDS)', cf_8b, cf_modes_order, 16.10)
+    print_paired_checks('CF 8B', cf_8b)
 
     # --- 2. Official ZsRE 3 Scales (Phase 8 = 160 Edits) ---
     z_135m = load_merged_phase([RES / 'zsre_8r_smollm2_135m' / 'runs.csv'], target_phase=8, rename_map={'DreamNull': 'DreamNull-FT'})
@@ -435,7 +454,7 @@ def main():
 
     # --- 4. Generate All 3 Main-Track Figures ---
     make_fig_500edit()
-    make_fig_4scales_cf([cf_135m, cf_05b, cf_15b, cf_3b])
+    make_fig_5scales_cf([cf_135m, cf_05b, cf_15b, cf_3b, cf_8b])
 
     # Mid-layer vs Upper-layer ablation stats on Qwen2.5-1.5B
     up_rows = list(cf_15b.get('DreamNull-FT', {}).values())
