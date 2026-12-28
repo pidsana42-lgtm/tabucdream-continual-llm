@@ -200,7 +200,7 @@ def extract_weight_diff_null_basis(
     energy: float = 0.95,
     max_rank: int = 1024,
 ) -> torch.Tensor:
-    """Implicit Weight-Diff SVD Nullspace (DreamNull-WNull):
+    """Implicit Weight-Diff SVD Nullspace (DreamNull-W):
     Recovers the right singular basis V_delta of cumulative weight updates (W_{t-1} - W_0)
     via fast d_model x d_model Gram SVD, orthogonalizes it against U_self, and returns
     the joint orthonormal basis Q = [U_self, V_perp] with ZERO stored K_p keys!
@@ -246,7 +246,7 @@ def apply_closed_form_dreamnull(
     amp_dtype: torch.dtype,
     base_weights: Optional[Dict[int, torch.Tensor]] = None,
 ) -> Dict[int, float]:
-    """Apply exact DreamNull-CF (kp_cache=None), DreamNull-WNull (base_weights provided, ZERO Kp),
+    """Apply exact DreamNull-CF (kp_cache=None), DreamNull-W (base_weights provided, ZERO Kp),
     or DreamNull-CF-Kp across `target_layers`."""
     ell_last = target_layers[-1]
     Z_target, subj_pos = optimize_target_residuals(

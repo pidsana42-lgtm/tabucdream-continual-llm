@@ -395,7 +395,7 @@ def make_fig_1000edit():
 
     spec = [
         ('DreamNull-CF-Kp', 'DreamNull-CF-Kp (Zero $C_0$, Auto-$\\lambda$)', '-o', '#0072B2', 2.4, 5.8, 5),
-        ('DreamNull-WNull', 'DreamNull-WNull (Zero $C_0$, Zero $K_p$)', '-^', '#009E73', 2.5, 6.0, 6),
+        ('DreamNull-WNull', 'DreamNull-W (Zero $C_0$, Zero $K_p$)', '-^', '#009E73', 2.5, 6.0, 6),
         ('AlphaEdit', 'AlphaEdit (Oracle $C_0 + K_p$, Auto-$\\lambda$)', '--s', '#E69F00', 1.9, 5.2, 4),
         ('DreamNull-CF-Wide', 'DreamNull-CF-Wide (Zero $C_0, K_p, W_0$)', '-.v', '#56B4E9', 1.9, 5.4, 3),
         ('MEMIT', 'MEMIT (Oracle $C_0$, Zero $K_p$)', ':d', '#D55E00', 2.1, 5.4, 3),
@@ -442,7 +442,7 @@ def make_fig_1000edit():
     axes[1].annotate('5,103 (CF-Wide)', xy=(1000, 5103), xytext=(510, 3600),
                      fontsize=7.8, fontweight='bold', color='#0072B2', bbox=bbox_w,
                      arrowprops=dict(arrowstyle='->', color='#56B4E9', lw=1.0))
-    axes[1].annotate('21.89 (WNull)', xy=(1000, 21.89), xytext=(450, 140),
+    axes[1].annotate('21.89 (DreamNull-W)', xy=(1000, 21.89), xytext=(410, 140),
                      fontsize=7.8, fontweight='bold', color='#009E73', bbox=bbox_w,
                      arrowprops=dict(arrowstyle='->', color='#009E73', lw=1.0))
 
@@ -451,7 +451,7 @@ def make_fig_1000edit():
         ('MEMIT', 'MEMIT', '#D55E00'),
         ('DreamNull-CF-Wide', 'CF-Wide', '#56B4E9'),
         ('AlphaEdit', 'AlphaEdit', '#E69F00'),
-        ('DreamNull-WNull', 'WNull', '#009E73'),
+        ('DreamNull-WNull', 'DreamNull-W', '#009E73'),
         ('DreamNull-CF-Kp', 'CF-Kp', '#0072B2'),
     ]
     x_pos = np.arange(len(bar_modes))

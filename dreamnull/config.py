@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Literal, Optional
 
 
-EditMode = Literal["auto", "cf", "cf-kp", "wnull", "mid-ft"]
+EditMode = Literal["auto", "cf", "cf-kp", "w", "wnull", "mid-ft"]
 
 
 @dataclass

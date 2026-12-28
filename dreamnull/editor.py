@@ -59,9 +59,9 @@ class DreamNullEditor:
 
         # Optional lightweight fp16 historical key cache (used ONLY in 'cf-kp' mode)
         self._kp_cache: Dict[int, Optional[torch.Tensor]] = {l: None for l in self.edit_layers}
-        # Optional base down_proj snapshot on CPU (used ONLY in 'wnull' mode, zero stored Kp!)
+        # Optional base down_proj snapshot on CPU (used ONLY in 'w' / 'wnull' mode, zero stored Kp!)
         self._base_down_weights: Optional[Dict[int, torch.Tensor]] = None
-        if self.config.mode == "wnull":
+        if self.config.mode in ("w", "wnull"):
             self._snapshot_base_down_weights()
         self._round = 0
 
@@ -108,8 +108,8 @@ class DreamNullEditor:
         self._round += 1
         t0 = time.perf_counter()
 
-        if mode_used in ("cf", "cf-kp", "wnull"):
-            if mode_used == "wnull" and self._base_down_weights is None:
+        if mode_used in ("cf", "cf-kp", "w", "wnull"):
+            if mode_used in ("w", "wnull") and self._base_down_weights is None:
                 self._snapshot_base_down_weights()
             null_bases = build_ephemeral_nullspace(
                 self.model,
@@ -128,7 +128,7 @@ class DreamNullEditor:
             )
             n_prot = {l: int(u.shape[1]) for l, u in null_bases.items()}
             kp = self._kp_cache if mode_used == "cf-kp" else None
-            base_w = self._base_down_weights if mode_used == "wnull" else None
+            base_w = self._base_down_weights if mode_used in ("w", "wnull") else None
             lam_map = apply_closed_form_dreamnull(
                 self.model,
                 self.tokenizer,

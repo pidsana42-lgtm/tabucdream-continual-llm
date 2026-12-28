@@ -196,7 +196,7 @@ class TestDreamNullEditorEndToEnd(unittest.TestCase):
         orig_params = sum(p.numel() for p in model.parameters())
 
         cfg = DreamNullConfig(
-            mode="wnull",
+            mode="w",
             edit_layers=[1, 2, 3],
             n_gen_prompts=8,
             gen_max_new_tokens=8,
@@ -216,7 +216,7 @@ class TestDreamNullEditorEndToEnd(unittest.TestCase):
         r2 = editor.edit([{"prompt": "The founder of Acme", "subject": "Acme", "target_new": "Alice"}])
         lp1_after = self._target_logprob(model, tok, p1, t1)
 
-        self.assertEqual(r1.mode_used, "wnull")
+        self.assertEqual(r1.mode_used, "w")
         self.assertEqual(r2.stored_kp_count, 0)
         self.assertEqual(sum(p.numel() for p in model.parameters()), orig_params)
         self.assertGreater(lp1_after, lp1_before + 0.3)
