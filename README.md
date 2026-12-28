@@ -1,8 +1,8 @@
-# Ephemeral Self-Excavated Nullspace Projection (`DreamNull`)
+# DreamNull: Ephemeral Self-Excavated Nullspace Projection
 
 Anonymous reproducible code, multi-seed experiment CSVs, camera-ready paper (`paper/main.pdf`), and arXiv source bundle (`arxiv_submission.tar.gz`) for:
 
-> **Ephemeral Self-Excavated Nullspace Projection for Data-Free Continual Knowledge Editing in Language Models**
+> **DreamNull: Ephemeral Self-Excavated Nullspace Projection for Data-Free Continual Knowledge Editing in Language Models**
 
 ---
 
