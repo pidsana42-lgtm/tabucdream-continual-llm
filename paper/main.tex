@@ -12,6 +12,11 @@
 \usepackage{natbib}
 \bibliographystyle{plainnat}
 
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.85}
+
 \hypersetup{
   colorlinks=true,
   linkcolor=blue!60!black,
@@ -165,11 +170,12 @@ Table~\ref{tab:cf_4scales} and Figure~\ref{fig:cf4scales} summarize all 8-round 
 \label{fig:cf4scales}
 \end{figure}
 
-\begin{table}[htbp]
+\begin{table}[t!]
 \centering
 \caption{5-Scale, 3-Family multi-seed \textsc{CounterFact} benchmark (8 rounds = 160 edits). Top rows per scale: closed-form editors (requiring subject spans; $^\star$ denotes external WikiText $C_0$ oracle). Bottom rows: subject-free continual fine-tuning (zero subject spans, zero $C_0$). Best HM per paradigm in bold; $^\dagger$ marks $p{<}0.05$ paired $t$-test vs.\ \textsc{NoCov-CF} (or vs.\ \textsc{Naive-FT} for FT); $^\ddagger$ marks $p{<}0.05$ vs.\ oracle-\textsc{MEMIT}.}
 \label{tab:cf_4scales}
 \scriptsize
+\renewcommand{\arraystretch}{0.92}
 \setlength{\tabcolsep}{2.2pt}
 \begin{tabular}{lcccccc}
 \toprule
