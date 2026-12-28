@@ -1,29 +1,49 @@
-# Ephemeral Data-Free Nullspace & Self-Excavated Consolidation (`DreamNull` / `SSR-Null`)
+# Ephemeral Self-Excavated Nullspace Projection (`DreamNull`)
 
-**Data-Free, Zero-Cue, Zero-Archive Continual Knowledge Addition in Language Models with 0% Inference Overhead**
+Anonymous reproducible code, multi-seed experiment CSVs, camera-ready paper (`paper/main.pdf`), and arXiv source bundle (`arxiv_submission.tar.gz`) for:
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-
-Anonymous codebase, multi-scale experimental CSVs, and compiled LaTeX manuscript (`paper/main.tex` & `paper/main.pdf`) for continual factual knowledge addition across controlled synthetic Transformers (276K params) and three pretrained LLM scales (**135M, 494M, and 1.54B parameters**).
+> **Ephemeral Self-Excavated Nullspace Projection for Data-Free Continual Knowledge Editing in Language Models**
 
 ---
 
-## Key Highlights
+## Core Idea
 
-1. **Part 1 — Mechanistic Subspace Diagnosis (`RoutedGate`, 276K params, 5 unseen seeds + 8-cohort stress test):**
-   - Proves that static bottom-25% PCA subspace bottlenecks starve newly added facts (Cohort B) of activation energy (0.1%–0.8%), causing $3.2\times$–$4.5\times$ FFN weight-norm explosion and compounding margin erosion under $T=2$ KL distillation.
-   - Margin-preserving full-FFN consolidation (`KL(T=1)` + centered logit MSE) lifts 4-cohort accuracy from **81.66% → 96.11%** (5 unseen seeds) and reaches **93.49%** across **8 cohorts (2,048 facts, 7 consecutive merges)** with exact `0.0` bake error across 249 verified merges.
+State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on an external pretraining corpus covariance matrix $C_0$ (plus persistent historical key caches $K_p$ and explicit subject spans), whereas data-free continual fine-tuning methods suffer fluency collapse or upper-layer specificity degradation.
 
-2. **Part 2 — Ephemeral Data-Free Dream-Nullspace on 8-Round (160-Edit) Official `CounterFact` Across 3 Pretrained LLM Scales:**
-   - **Zero historical data, zero stored old covariances, zero schema cues (`<BOS>`-only), zero offline base model $M_0$, and 0% inference overhead.**
-   - Computes a fresh orthogonal FFN gradient nullspace on-the-fly via exact **Dual-Gram SVD** ($\mathcal{O}(M^2 d)$) from live general + self-excavated `<BOS>` dreams, paired with Top-$K$ margin-preserving distillation.
-   - **`SmolLM2-135M` (5 seeds, 8 methods, 160 edits):** `SSR-Null` achieves **#1 Efficacy (`93.00%`, $p=0.0046$ vs. `AlphaEdit-Null`)**, **#1 Paraphrase (`67.25%` vs. `63.25%`)**, **+4.08 HM over `SSR-BOS` ($p=0.0010$, 5/5 seeds)**, and **lowest PPL (`37.52` vs. `41.31` `AlphaEdit-Null`, $p=0.0078$, 5/5 seeds)**.
-   - **`Qwen2.5-0.5B` (3 seeds, 7 methods, 160 edits):** Stratified `DreamNull` achieves **#1 HM Score (`65.48`, 3/3 vs. `AlphaEdit-Null`)**, **#1 Efficacy (`93.12%`)**, **#1 Paraphrase (`80.21%`)**, **#1 Specificity (`44.27%`, 3/3 vs. `AlphaEdit-Null`)**, and **#1 PPL (`38.28` vs. `47.17` `AlphaEdit-Null` $p=0.015$, `82.80` `SSR-BOS` $p=0.022$, `99.53` `Naive-FT` $p=0.0027$)**.
-   - **`Qwen2.5-1.5B` (3 seeds, 6 methods, 160 edits):** `SSR-Null` achieves **#1 Efficacy (`94.79%`, `R1 = 91.7%` after 7 subsequent rounds)**, while `DreamNull` achieves **#1 PPL (`21.68` vs. `23.49` `AlphaEdit-Null` $p=0.036$, `25.29` `SSR-BOS` $p=0.029$, `35.00` `Naive-FT` $p=0.013$)** with exact deployment latency (`107.7–108.0 ms`).
-   - **Direct Mechanistic Bridge (11/11 Runs):** Persistent `AlphaEdit-Null` incurs the **highest relative FFN weight drift in 11/11 multi-seed runs across all three scales** (`0.94%` on 135M, `1.96%` on 0.5B, `1.71%` on 1.5B).
+**`DreamNull`** replaces external reference corpora with an **on-the-fly, adaptive orthogonal nullspace basis** $P_{\text{self}}^{(k)} = I - U_k U_k^\top$ computed solely from the current model's own self-generated activations via exact Dual-Gram SVD ($\mathcal{O}(M^2 d)$, $<2\text{ s}$ across layers) and discarded immediately after each round — maintaining **exact 0% parameter and latency overhead** at deployment across **both** continual editing paradigms:
 
-3. **Part 3 — Complementary Schema-Cued Novel-Entity Benchmark (`TabuCDream`, 3 seeds):**
-   - Evaluates 7 baselines on `SmolLM2-135M` and $\alpha \in \{0.0, 0.5, 1.0, 1.5, 2.8\}$ scaling on `Qwen2.5-0.5B` (80 novel biographical facts).
+1. **Data-Free Closed-Form Editing (`DreamNull-CF` & `DreamNull-CF-Kp`):** Exact push-through solver (100% mathematically equivalent to full $d_{\text{ff}} \times d_{\text{ff}}$ inversion using $<100\text{ MB}$ RAM even on 3.09B models) using ephemeral self-generated $P_{\text{self}}^{(k)}$ in place of external $C_0$.
+2. **Subject-Free Continual Fine-Tuning (`DreamNull-FT` & `DreamNull-MidFT`):** Zero-cue `<BOS>` memory excavation with a scale-invariant **Distinct-Token Quality Gate**, 50/50 Frobenius-balanced ephemeral Dual-Gram gradient projection, Top-256 margin-preserving distillation ($\mathrm{KL}(T{=}1)$ + centered logit MSE), and mid-layer FFN localization.
+
+---
+
+## Headline Results (4 LLM Scales: 135M → 3.09B | 2 Real-World Datasets | 500-Edit Stress Test)
+
+### 1. 500-Edit Long-Horizon Stress Test (`Qwen2.5-1.5B`, 25 Sequential Rounds × 20 `CounterFact` Edits)
+
+| Method (500 Sequential Edits) | Ext. $C_0$ | Stored $K_p$ | Subj. Span | **HM ↑** | **Eff (`R1`)** | **Para** | **Spec** | **PPL ↓** (`base=18.05`) | **Drift** |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `AlphaEdit` (Oracle, ICLR 2025) | Yes | Yes | Yes | 86.51 | **99.8%** (100) | 84.6% | 77.9% | **18.17** | 3.24% |
+| **`DreamNull-CF-Kp` (Ours, Zero $C_0$)** | **No** | Yes | Yes | **86.95** | **99.8%** (100) | **85.4%** | **78.3%** | 19.24 | 3.17% |
+| `MEMIT` (Oracle, ICLR 2023) | Yes | No | Yes | 77.04 | 92.0% (90) | 76.2% | 66.9% | 18.24 | 3.27% |
+| `NoCov-CF` (Ablation: $P=I$) | No | No | Yes | 64.42 | 71.8% (70) | 59.1% | 63.6% | 100.07 | 2.93% |
+| **`DreamNull-CF` (Ours, Zero $C_0$, Zero $K_p$)** | **No** | **No** | Yes | **77.00** | 90.6% (85) | 75.9% | 67.8% | 29.20 | 3.00% |
+| `DreamNull-FT` (Subject-Free Upper FT) | **No** | **No** | **No** | 62.12 | 93.4% (100) | 75.1% | 41.2% | 24.10 | **1.51%** |
+
+- **`DreamNull-CF-Kp` (Zero External $C_0$)** beats oracle `AlphaEdit` at **every checkpoint from 160 to 500 edits** (`86.95` vs `86.51` HM).
+- **Strictly stateless `DreamNull-CF` (Zero $C_0$, Zero $K_p$)** matches oracle `MEMIT` (`77.00` vs `77.04`) and rescues **`+12.58` HM** and **`3.4×` lower PPL** (`100.07 → 29.20`) over `NoCov-CF`.
+
+### 2. Multi-Seed 4-Scale `CounterFact` & 3-Scale Official `ZsRE` Summary (160 Sequential Edits, 8 Rounds)
+
+| Benchmark & Scale | `NoCov-CF` | `MEMIT` (Oracle $C_0$) | `AlphaEdit` (Oracle $C_0{+}K_p$) | **`DreamNull-CF`** (Zero $C_0, K_p$) | **`DreamNull-CF-Kp`** (Zero $C_0$) | **`DreamNull-FT`** (Subject-Free) |
+|---|---:|---:|---:|---:|---:|---:|
+| **CounterFact — SmolLM2-135M** (5 seeds) | 77.71 | 74.46 | 83.84 | 82.94 ($p{=}0.033$) | **84.17** | 64.53 (PPL 37.6) |
+| **CounterFact — Qwen2.5-0.5B** (3 seeds) | 68.97 | 76.76 | 76.85 | 75.99 ($p{=}0.008$) | **78.33** | 65.48 (MidFT PPL 34.4) |
+| **CounterFact — Qwen2.5-1.5B** (3 seeds) | 85.10 | 86.94 | 87.70 | 86.30 (PPL $p{=}0.034$) | **87.83** | **71.98** (MidFT, +30.7 pp Spec) |
+| **CounterFact — Qwen2.5-3B** (3 seeds) | 89.33 | 90.08 | 90.75 | **90.92** (PPL $p{=}0.0002$) | 90.63 | — |
+| **Official ZsRE — SmolLM2-135M** (3 seeds) | 34.57 | 49.97 | 66.12 | 56.15 (vs MEMIT $p{=}0.011$) | 66.60 | **75.80** (vs AlphaEdit $p{=}0.0056$) |
+| **Official ZsRE — Qwen2.5-0.5B** (3 seeds) | 53.85 | 74.09 | 80.46 | 71.87 ($p{=}0.0036$) | **81.58** (vs AlphaEdit $p{=}0.033$) | 71.35 (+8.2 vs Naive-FT) |
+| **Official ZsRE — Qwen2.5-1.5B** (3 seeds) | 76.56 | 85.37 | 87.87 | 81.55 ($p{=}0.025$) | **88.18** | 73.60 (PPL 18.29) |
 
 ---
 
@@ -31,49 +51,52 @@ Anonymous codebase, multi-scale experimental CSVs, and compiled LaTeX manuscript
 
 ```text
 ├── paper/
-│   ├── main.tex                  # Complete anonymous LaTeX manuscript
-│   ├── main.pdf                  # Compiled PDF (via tectonic)
-│   ├── references.bib            # BibTeX bibliography
-│   └── figures/                  # Publication figures (180-200 DPI)
+│   ├── main.tex                              # Anonymous camera-ready LaTeX paper
+│   ├── main.pdf                              # Compiled 11-page PDF
+│   ├── references.bib                        # BibTeX references
+│   └── figures/                              # 300-DPI publication figures
 ├── src/
-│   ├── synthetic/                # Part 1: RoutedGate 276K consolidation & 8-cohort stress test
-│   └── llm/                      # Part 2-3: Multi-scale 8-round CounterFact (Dual-Gram SVD) & novel-bio benchmarks
-├── results/
-│   ├── synthetic/                # Part 1 ablations, 5 unseen seeds, 8-cohort stress test CSVs
-│   ├── counterfact_8r_smollm2_135m/  # 5-seed x 8-method x 8-round (160-edit) CounterFact CSV
-│   ├── counterfact_8r_qwen25_05b/    # 3-seed x 7-method x 8-round (160-edit) CounterFact CSV
-│   ├── counterfact_8r_qwen25_15b/    # 3-seed x 6-method x 8-round (160-edit) CounterFact CSV
-│   ├── smollm2_135m/             # Part 3: 7-baseline x 3-seed novel-entity CSVs
-│   └── qwen25_05b/               # Part 3: 3-seed cross-scale + alpha sweep CSVs
-└── requirements.txt
+│   ├── llm/
+│   │   ├── maintrack_benchmark.py            # Unified Main-Track benchmark (CounterFact + ZsRE, 135M–3B, Woodbury/Push-Through + DreamNull)
+│   │   ├── summarize_maintrack.py            # Multi-seed stats, paired t-tests & camera-ready figures
+│   │   └── ...                               # Companion scripts (TabuCDream, 8-round FT ablations)
+│   └── synthetic/                            # Controlled RoutedGate (276K) mechanistic study
+├── results/                                  # Complete raw multi-seed CSVs across all scales & datasets
+└── arxiv_submission.tar.gz                   # Clean anonymous arXiv submission bundle
 ```
+
+---
 
 ## Quick Reproduction
 
 ```bash
 pip install -r requirements.txt
 
-# 1. Synthetic RoutedGate (5 unseen held-out seeds)
-python3 src/synthetic/validate_final.py --seeds 44 55 66 77 88 --out out_synthetic
+# 1) 500-edit CounterFact stress test on Qwen2.5-1.5B (single 16GB GPU)
+python3 src/llm/maintrack_benchmark.py \
+  --dataset counterfact --model Qwen/Qwen2.5-1.5B --seeds 42 \
+  --modes MEMIT AlphaEdit NoCov-CF DreamNull-CF DreamNull-CF-Kp DreamNull \
+  --n_rounds 25 --per_round 20 --eval_phases 4 8 12 16 20 25 \
+  --layer_start 20 --amp --frozen_half --out results/counterfact_500_qwen25_15b
 
-# 2. Multi-scale 8-round (160-edit) official CounterFact benchmark (135M / 0.5B / 1.5B)
-python3 src/llm/triedream_counterfact_benchmark.py --model HuggingFaceTB/SmolLM2-135M --seeds 42 101 202 303 404 --n_rounds 8 --lr 8e-5
-python3 src/llm/triedream_counterfact_benchmark.py --model Qwen/Qwen2.5-0.5B --seeds 42 101 202 --n_rounds 8 --lr 2.5e-5 --bf16
-python3 src/llm/triedream_counterfact_benchmark.py --model Qwen/Qwen2.5-1.5B --seeds 42 101 202 --n_rounds 8 --lr 3.0e-5 --layer_start 16 --bf16 --frozen_half
+# 2) Official ZsRE 3-seed benchmark on Qwen2.5-1.5B
+python3 src/llm/maintrack_benchmark.py \
+  --dataset zsre --model Qwen/Qwen2.5-1.5B --seeds 42 101 202 \
+  --modes MEMIT AlphaEdit NoCov-CF DreamNull-CF DreamNull-CF-Kp Naive-FT SSR-BOS DreamNull \
+  --n_rounds 8 --per_round 20 --layer_start 4 --layer_end 12 --use_trie \
+  --amp --frozen_half --out results/zsre_8r_qwen25_15b
 
-# 3. Summarize statistics (mean ± std, two-sided paired t-tests) & generate figures
-python3 src/llm/summarize_counterfact_8r.py
+# 3) 4th scale Qwen2.5-3B (3.09B params) on CounterFact (single 16GB GPU)
+python3 src/llm/maintrack_benchmark.py \
+  --dataset counterfact --model Qwen/Qwen2.5-3B --seeds 42 101 202 \
+  --modes MEMIT AlphaEdit NoCov-CF DreamNull-CF DreamNull-CF-Kp \
+  --n_rounds 8 --per_round 20 --layer_start 6 --layer_end 10 \
+  --amp --frozen_half --out results/counterfact_8r_qwen25_3b
 
-# 4. Compile PDF
-cd paper && tectonic main.tex
+# 4) Recompute all paired t-tests and regenerate all camera-ready figures
+python3 src/llm/summarize_maintrack.py
 ```
 
-## Citation
+## License
 
-```bibtex
-@misc{anonymous2026dreamnull,
-  title={Ephemeral Data-Free Nullspace and Self-Excavated Consolidation for Continual Knowledge Addition in Language Models},
-  author={Anonymous Author(s)},
-  year={2026}
-}
-```
+MIT License (Anonymous).

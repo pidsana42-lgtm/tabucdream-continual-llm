@@ -1,4 +1,4 @@
-\begin{thebibliography}{12}
+\begin{thebibliography}{14}
 \providecommand{\natexlab}[1]{#1}
 \providecommand{\url}[1]{\texttt{#1}}
 \expandafter\ifx\csname urlstyle\endcsname\relax
@@ -13,6 +13,12 @@ Pietro Buzzega, Matteo Boschini, Angelo Porrello, Davide Abati, and Simone
   baseline.
 \newblock In \emph{Advances in Neural Information Processing Systems
   (NeurIPS)}, 2020.
+
+\bibitem[De~Cao et~al.(2021)De~Cao, Aziz, and Titov]{decao2021ke}
+Nicola De~Cao, Wilker Aziz, and Ivan Titov.
+\newblock Editing factual knowledge in language models.
+\newblock In \emph{Proceedings of the Conference on Empirical Methods in
+  Natural Language Processing (EMNLP)}, pages 6491--6506, 2021.
 
 \bibitem[Fang et~al.(2025)Fang, Jiang, Wang, Ma, Wang, He, and
   Chua]{fang2025alphaedit}
@@ -47,6 +53,12 @@ James Kirkpatrick, Razvan Pascanu, Neil Rabinowitz, Joel Veness, Guillaume
 \newblock Overcoming catastrophic forgetting in neural networks.
 \newblock \emph{Proceedings of the National Academy of Sciences}, 114\penalty0
   (13):\penalty0 3521--3526, 2017.
+
+\bibitem[Levy et~al.(2017)Levy, Seo, Choi, and Zettlemoyer]{levy2017zsre}
+Omer Levy, Minjoon Seo, Eunsol Choi, and Luke Zettlemoyer.
+\newblock Zero-shot relation extraction via reading comprehension.
+\newblock In \emph{Proceedings of the 21st Conference on Computational Natural
+  Language Learning (CoNLL)}, pages 333--342, 2017.
 
 \bibitem[Li et~al.(2023)Li, Holtzman, Fried, Liang, Eisner, Hashimoto,
   Zettlemoyer, and Lewis]{li2023contrastive}
