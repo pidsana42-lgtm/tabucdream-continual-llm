@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dreamnull"
+version = "0.1.0"
+description = "Ephemeral Self-Excavated Nullspace Projection for Data-Free Continual Knowledge Editing in Language Models"
+readme = "README.md"
+license = "MIT"
+authors = [{name = "Anonymous"}]
+requires-python = ">=3.9"
+dependencies = [
+    "torch>=2.1.0",
+    "transformers>=4.40.0",
+    "numpy>=1.24.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["dreamnull*"]

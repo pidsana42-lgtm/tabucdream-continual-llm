@@ -14,3 +14,7 @@ venv/
 *.pt
 *.ckpt
 *.safetensors
+
+*.egg-info/
+build/
+dist/

@@ -53,9 +53,13 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 ## Repository Structure
 
 ```text
+├── dreamnull/                                # Installable Python library (DreamNullEditor, Auto-lambda, Dual-Gram SVD)
+├── examples/quickstart.py                    # 25-line quickstart for any HuggingFace CausalLM
+├── tests/test_dreamnull.py                   # Offline math & end-to-end unit tests
+├── pyproject.toml                            # PEP 621 package manifest (`pip install -e .`)
 ├── paper/
 │   ├── main.tex                              # Anonymous camera-ready LaTeX paper
-│   ├── main.pdf                              # Compiled anonymous PDF
+│   ├── main.pdf                              # Compiled anonymous PDF (10 pages)
 │   ├── references.bib                        # BibTeX references
 │   └── figures/                              # 300-DPI publication figures
 ├── src/
@@ -66,6 +70,29 @@ State-of-the-art nullspace model editors (e.g., `AlphaEdit`, ICLR 2025) rely on 
 │   └── synthetic/                            # Controlled RoutedGate (276K) mechanistic study
 ├── results/                                  # Complete raw multi-seed CSVs across all scales & datasets
 └── arxiv_submission.tar.gz                   # Clean anonymous arXiv submission bundle
+```
+
+---
+
+## Use `dreamnull` as a Python Library
+
+```bash
+pip install -e .
+python3 -m unittest discover -s tests -v
+```
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+from dreamnull import DreamNullEditor
+
+tokenizer = AutoTokenizer.from_pretrained("HuggingFaceTB/SmolLM2-135M")
+model = AutoModelForCausalLM.from_pretrained("HuggingFaceTB/SmolLM2-135M")
+
+# mode="cf" (stateless), "cf-kp" (lightweight fp16 Kp cache), "mid-ft" (subject-free), or "auto"
+editor = DreamNullEditor(model, tokenizer, mode="cf-kp")
+res = editor.edit([
+    {"prompt": "The capital of France is", "subject": "France", "target_new": "Lyon"},
+])
 ```
 
 ---
